@@ -1,39 +1,24 @@
-// Draws the roof like a woodblock print: flat inks, dark key lines, paper grain.
+// Draws the roof as a cut-paper picture: flat colours, ink outlines, light from the top left.
 import { C, rng } from './rules.js';
+import { PAPER, bloom, figureBloom, flash, runner, fan } from './paper.js';
 
 export const INK = {
   night: '#14213b', town: '#1b2c4c', townLine: '#263c61', roof: '#35557c', tile: '#2b4668', tileHi: '#41648d', patch: '#476a90',
-  key: '#101829', paper: '#f4e8cc', red: '#d9432f', ochre: '#e9a834', pine: '#8fbf9d', rose: '#efb3a6', lamp: '#f0b545', lampDark: '#c9822b',
+  key: '#2b1b33', paper: '#fff6e0', red: '#d9432f', ochre: '#f5c13d', pine: '#8fbf9d', rose: '#efb3a6', lamp: '#f0b545', lampDark: '#c9822b',
 };
 const TAU = Math.PI * 2;
-const FIGURE_INK = {
-  spark: [INK.paper], line: [INK.paper, INK.ochre], arc: [INK.rose, INK.paper], wave: [INK.pine, INK.paper],
-  ring: [INK.ochre, INK.red], spiral: [INK.red, INK.rose, INK.paper], eight: [INK.pine, INK.ochre, INK.rose],
-};
+const DISPLAY = 'Rockwell, "Rockwell Nova", "Roboto Slab", "Noto Serif", Cambria, Georgia, serif';
 
-// One firework flower, different for each figure.
-function flower(ctx, x, y, r, figure, open, seed) {
-  const inks = FIGURE_INK[figure], n = { spark: 6, line: 8, arc: 9, wave: 10, ring: 12, spiral: 12, eight: 10 }[figure];
-  const r0 = r * Math.max(0.1, open * 0.5 - 0.22), r1 = r * open;
-  ctx.lineCap = 'round';
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * TAU + seed;
-    ctx.strokeStyle = ctx.fillStyle = inks[i % inks.length];
-    ctx.lineWidth = r * 0.09;
-    const c = Math.cos(a), s = Math.sin(a);
-    if (figure === 'ring' || figure === 'eight') {
-      ctx.beginPath(); ctx.arc(x + c * r1, y + s * r1, r * (i % 2 ? 0.07 : 0.11), 0, TAU); ctx.fill();
-      if (figure === 'eight') { ctx.beginPath(); ctx.moveTo(x + c * r0, y + s * r0); ctx.lineTo(x + c * r1 * 0.75, y + s * r1 * 0.75); ctx.stroke(); }
-    } else if (figure === 'spiral' || figure === 'wave') {
-      const b = a + (figure === 'wave' && i % 2 ? -0.5 : 0.5) * open;
-      ctx.beginPath(); ctx.moveTo(x + c * r0, y + s * r0);
-      ctx.quadraticCurveTo(x + c * r1 * 0.7, y + s * r1 * 0.7, x + Math.cos(b) * r1, y + Math.sin(b) * r1); ctx.stroke();
-    } else {
-      ctx.beginPath(); ctx.moveTo(x + c * r0, y + s * r0); ctx.lineTo(x + c * r1, y + s * r1); ctx.stroke();
-    }
-    if (figure !== 'ring' && i % 2 === 0) { ctx.beginPath(); ctx.arc(x + c * r1 * 1.16, y + s * r1 * 1.16, r * 0.06, 0, TAU); ctx.fill(); }
-  }
-}
+// Pictures for the programme cards, on a 48 x 48 tile.
+const tile = (ground, body) => `<rect x="1.5" y="1.5" width="45" height="45" rx="9" fill="${ground}" stroke="#2b1b33" stroke-width="3"/><g stroke="#2b1b33" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">${body}</g>`;
+export const TWIST_ART = {
+  wind: tile('#8cc4e0', '<path d="M7 18h21a5 5 0 1 0-5-5M7 26h29a5 5 0 1 1-5 5M7 34h14a4 4 0 1 1-4 4" fill="none" stroke-width="3.5"/>'),
+  lanterns: tile('#35557c', '<path d="M4 9q20 8 40 0" fill="none" stroke="#fff6e0"/><ellipse cx="15" cy="23" rx="7" ry="9" fill="#d9432f"/><ellipse cx="34" cy="27" rx="8" ry="10" fill="#f5c13d"/><path d="M8.500 23h13M26.500 27h15" />'),
+  hunt: tile('#9fcfae', '<circle cx="11" cy="35" r="5" fill="#fff6e0"/><circle cx="17" cy="30" r="6.500" fill="#2f8f8a"/><circle cx="27" cy="22" r="11" fill="#d9432f"/><path d="M37 20l6 1-6 5z" fill="#fff6e0"/><circle cx="25" cy="18" r="2.500" fill="#fff6e0"/><circle cx="32" cy="17" r="2.500" fill="#fff6e0"/>'),
+  shells: tile('#f4a3b0', '<circle cx="16" cy="18" r="9" fill="#f5c13d"/><circle cx="33" cy="18" r="9" fill="#f5c13d"/><circle cx="24" cy="32" r="9" fill="#f5c13d"/><path d="M16 16v4M33 16v4M24 30v4" stroke="#d9432f" stroke-width="5"/>'),
+  shafts: tile('#35557c', '<circle cx="16" cy="17" r="9" fill="#2b1b33" stroke="#fff6e0"/><circle cx="33" cy="31" r="10" fill="#2b1b33" stroke="#fff6e0"/>'),
+  rush: tile('#f5c13d', '<path d="M6 37C16 40 14 26 23 27" fill="none" stroke-width="3.500"/><path d="M31 10l3 7 7-3-3 7 6 4-7 2 1 7-6-4-5 5v-7l-7-1 6-5-4-6 7 1z" fill="#ee6c33"/>'),
+};
 
 // The best chain of a run as a small print for the result card.
 export function drawPrint(canvas, trail, figure) {
@@ -50,7 +35,7 @@ export function drawPrint(canvas, trail, figure) {
   for (const p of trail) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
   const pad = 26, s = Math.min((w - pad * 2) / Math.max(200, x1 - x0), (h - pad * 2) / Math.max(200, y1 - y0));
   const at = (p) => [w / 2 + (p.x - (x0 + x1) / 2) * s, h / 2 + (p.y - (y0 + y1) / 2) * s];
-  trail.forEach((p, i) => flower(ctx, ...at(p), Math.max(15, Math.min(34, 150 * s)), figure, 1, i));
+  trail.forEach((p, i) => figureBloom(ctx, ...at(p), Math.max(15, Math.min(30, 140 * s)), 0.32, figure, { turn: i, calm: true }));
 }
 
 export class View {
@@ -64,7 +49,7 @@ export class View {
 
   reset() {
     this.fx = []; this.shows = []; this.labels = []; this.shake = 0; this.time = 0;
-    this.trail = []; this.ready = ''; this.tail = []; this.zoom = 1; this.anchor = null;
+    this.trail = []; this.ready = ''; this.tail = []; this.hop = 0; this.cheer = 0; this.nextBack = 0; this.zoom = 1; this.anchor = null;
     if (this.s) this.paintFloor();
   }
 
@@ -83,6 +68,7 @@ export class View {
     this.up = this.tall ? [1, 0] : [0, -1]; // screen "up" in roof coordinates
     this.paintFloor();
     this.paintTown();
+    this.seatCrowd();
   }
 
   // While you ride, the picture leans in towards you.
@@ -98,10 +84,43 @@ export class View {
     this.s = b.s * k; this.ox = ax - (ax - b.ox) * k; this.oy = ay - (ay - b.oy) * k;
     if (k === 1) return;
     // never lose the runner over the edge of the picture
-    const [x, y] = this.toScreen(p.x, p.y), high = y - this.rise(p) * this.s, m = 34 * this.s;
+    const [x, y] = this.toScreen(p.x, p.y), high = y - this.rise(p) * this.s - 50 * this.s, m = 52 * this.s;
     this.oy += Math.max(0, b.oy + m - high) - Math.max(0, y - (b.oy + b.rh - m));
     this.ox += Math.max(0, b.ox + m - x) - Math.max(0, x - (b.ox + b.rw - m));
   }
+
+  // The audience stands wherever there is room beside the roof.
+  seatCrowd() {
+    const b = this.base, r = rng(7), list = [], gap = 34;
+    const row = (x, y, dx, dy, n) => { for (let i = 0; i < n; i++) list.push({ x: x + dx * i + (r() - 0.5) * 8, y: y + dy * i + (r() - 0.5) * 6, k: list.length + Math.floor(r() * 5), stay: r(), beat: r() * TAU }); };
+    const below = this.h - (b.oy + b.rh), beside = b.ox, right = this.w - (b.ox + b.rw), side = this.w > this.h && this.h <= 500;
+    for (let n = 0; n < 3 && below > 42 + n * 30; n++) row(18 + (n % 2) * 17, b.oy + b.rh + 26 + n * 30, gap, 0, Math.floor((this.w - 20) / gap));
+    if (!side) for (const [room, at] of [[beside, (n) => b.ox - 24 - n * 32], [right, (n) => b.ox + b.rw + 24 + n * 32]]) for (let n = 0; n < 3 && room > 40 + n * 32; n++) row(at(n), b.oy + 24 + (n % 2) * 18, 0, 38, Math.floor((b.rh - 20) / 38));
+    this.crowd = list.sort((m, n) => m.y - n.y);
+    const c = (this.back ||= document.createElement('canvas'));
+    c.width = this.canvas.width; c.height = this.canvas.height; this.nextBack = 0;
+  }
+
+  // It thins out with the applause, follows the runner with its eyes and jumps with every blast.
+  // Redrawn about 14 times a second together with the town: paper puppets need no more.
+  backdrop(g, now, dt) {
+    this.hop = Math.max(0, this.hop - dt * 1.6);
+    if (now < this.nextBack) return;
+    this.nextBack = now + 0.07;
+    const ctx = this.back.getContext('2d');
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(this.town, 0, 0);
+    const bored = g.over?.reason === 'bored'; if (bored) this.hop = 0;
+    const share = bored ? 0.12 : g.mode === 'solo' ? 0.25 + g.applause / 95 : 1, p = g.players[0], [px, py] = this.toScreen(p.x, p.y);
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    for (const f of this.crowd) {
+      if (f.stay > share) continue;
+      const d = Math.hypot(px - f.x, py - f.y) || 1, hop = this.reduced ? 0 : Math.abs(Math.sin(now * 9 + f.beat)) * Math.min(1, this.hop);
+      fan(ctx, f.x, f.y, 1, f.k, (px - f.x) / d, (py - f.y) / d, hop, this.hop > 0);
+    }
+  }
+
+  // A screen direction in roof units, for flat shadows and upright figures.
+  off(dx, dy) { return this.tall ? [-dy, dx] : [dx, dy]; }
 
   matrix(ctx, k = 1, ox = this.ox, oy = this.oy) {
     const s = this.s * k;
@@ -156,20 +175,21 @@ export class View {
 
   onEvent(e) {
     const t = this.time;
-    if (e.type === 'blast') { this.fx.push({ k: 'blast', x: e.x, y: e.y, t, d: e.big ? 0.9 : 0.55, n: e.n, big: e.big }); if (e.pay > 10) this.label(e.x, e.y, `+${e.pay}`, INK.paper, 15); this.shake = Math.min(e.big ? 14 : 7, this.shake + (e.big ? 12 : 3)); }
+    if (e.type === 'blast') { this.fx.push({ k: 'blast', x: e.x, y: e.y, t, d: e.big ? 1.25 : 0.8, n: e.n, big: e.big }); this.hop = Math.min(1.4, this.hop + 0.35); if (e.pay > 10) this.label(e.x, e.y, `+${e.pay}`, INK.paper, 15); this.shake = Math.min(e.big ? 14 : 7, this.shake + (e.big ? 12 : 3)); }
     else if (e.type === 'land') this.fx.push({ k: 'puff', x: e.x, y: e.y, t, d: 0.35 });
     else if (e.type === 'swallow') this.fx.push({ k: 'puff', x: e.x, y: e.y, t, d: 0.3 });
     else if (e.type === 'eat') this.fx.push({ k: 'puff', x: e.x, y: e.y, t, d: 0.4 });
     else if (e.type === 'shell') this.fx.push({ k: 'puff', x: e.x, y: e.y, t, d: 0.6 });
     else if (e.type === 'burst') { this.fx.push({ k: 'burst', x: e.x, y: e.y, t, d: 1.1, path: e.path }); this.label(e.x, e.y, `+${e.pay}`, INK.ochre, 24); this.shake = 12; }
-    else if (e.type === 'act') for (let i = 0; i < 9; i++) this.fx.push({ k: 'gala', x: 80 + ((i * 487) % (C.W - 160)), y: i % 2 ? 70 + (i * 23) % 90 : C.H - 70 - (i * 31) % 90, t: t + i * 0.13, d: 1.1, figure: ['ring', 'spiral', 'arc', 'eight'][i % 4] });
+    else if (e.type === 'act') for (let i = 0; i < 9; i++) this.fx.push({ k: 'gala', x: 80 + ((i * 487) % (C.W - 160)), y: i % 2 ? 70 + (i * 23) % 90 : C.H - 70 - (i * 31) % 90, t: t + i * 0.13, d: 1.2, suit: i });
     else if (e.type === 'launch' && e.big) this.fx.push({ k: 'puff', x: e.x, y: e.y, t, d: 0.5 });
-    else if (e.type === 'die') this.fx.push({ k: 'die', x: e.x, y: e.y, t, d: 1.1, cause: e.cause });
+    else if (e.type === 'die') this.fx.push({ k: 'die', x: e.x, y: e.y, t, d: 1.1, cause: e.cause, i: e.i });
     else if (e.type === 'lantern') { this.fx.push({ k: 'lantern', x: e.x, y: e.y, t, d: 0.7 }); this.label(e.x, e.y, `+${e.pay}`, INK.ochre, 19); }
     else if (e.type === 'bank' && e.trail.length > 1) {
       let x = 0, y = 0;
       for (const p of e.trail) { x += p.x / e.trail.length; y += p.y / e.trail.length; }
-      this.shows.push({ x, y, t, d: this.reduced ? 1.4 : 2.3, trail: e.trail, figure: e.figure });
+      this.shows.push({ x, y, t, d: this.reduced ? 1.4 : 2.3, trail: e.trail, figure: e.figure, granted: e.granted });
+      if (e.pay > 100) { this.cheer = t + 0.9; this.hop = 1.6; }
       if (this.shows.length > 3) this.shows.shift();
     }
   }
@@ -180,10 +200,12 @@ export class View {
     this.time += dt;
     const { ctx, dpr } = this, now = this.time;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(this.town, 0, 0);
+    this.backdrop(g, now, dt);
+    ctx.drawImage(this.back, 0, 0);
     this.shake *= Math.exp(-dt * 11);
     const q = this.reduced ? 0 : this.shake;
     this.camera(g, dt);
+    this.k = g.k;
     this.matrix(ctx, dpr, this.ox + Math.sin(now * 71) * q * 0.6, this.oy + Math.cos(now * 83) * q * 0.6);
 
     const b = this.base;
@@ -196,6 +218,12 @@ export class View {
     this.labels = this.labels.filter((l) => now - l.t < 0.9);
 
     for (const h of g.holes) this.hole(ctx, h, g.holeR(h));
+    // Blooms open on the roof, below everything you have to see: bombs, rings and landing spot stay readable.
+    for (const f of this.fx) if (f.k === 'blast') this.effect(ctx, f, now);
+    for (const s of this.shows) this.show(ctx, s, now);
+    // You stand on the roof again while the finale blooms: every flower frames its hole and never hides it.
+    if (this.shows.length) for (const h of g.holes) this.hole(ctx, h, g.holeR(h)); else if (this.fx.length) for (const h of g.holes) this.rim(ctx, h, g.holeR(h));
+    if (g.wind) this.breeze(ctx, g.wind, now);
     this.net(ctx, now);
     this.fuseLine(ctx, g, now);
 
@@ -206,8 +234,7 @@ export class View {
     for (const b of g.bombs) this.bomb(ctx, b, g, now);
     if (g.dragon) this.dragonBody(ctx, g.dragon, now);
     for (const l of g.lanterns) if (l.on) this.lantern(ctx, l, now);
-    for (const f of this.fx) this.effect(ctx, f, now);
-    for (const s of this.shows) this.show(ctx, s, now);
+    for (const f of this.fx) if (f.k !== 'blast') this.effect(ctx, f, now);
     ctx.restore();
     this.streak(ctx, g, dt);
     for (const p of g.players) if (p.alive) this.player(ctx, p, alpha, now, g);
@@ -221,12 +248,14 @@ export class View {
     if (g.dragon?.eaten) { const [x, y] = this.toScreen(g.dragon.x, g.dragon.y); this.text(String(g.dragon.eaten), x, y - 40 * this.s, 16, INK.paper, 1); } // bombs in its belly
     for (const p of g.players) if (p.alive && p.air && p.flight > 1) {
       const [sx, sy] = this.toScreen(p.x, p.y), big = 22 + Math.min(16, p.flight * 1.6);
-      const x = Math.max(46, Math.min(this.w - 46, sx)), y = Math.max(b.oy + 26, sy - 18 - 34 * this.s - this.rise(p) * this.s);
+      const high = sy - 30 - 80 * this.size(p) * this.s - this.rise(p) * this.s, y = Math.max(b.oy + 26, high);
+      const beside = y - high > 12 ? (sx > this.w / 2 ? -1 : 1) * (62 * this.s + 34) : 0; // no room above the head
+      const x = Math.max(46, Math.min(this.w - 46, sx + beside));
       if (g.mode === 'solo') this.text(`+${g.chain.pot}`, x, y + big * 0.8, 15, INK.paper, 1);
       this.text(`×${p.flight}`, x, y, big, INK.ochre, 1);
     } else if (p.i === 0 && p.alive && this.ready) {
       const [x, y] = this.toScreen(p.x, p.y);
-      this.text(this.ready, x, Math.max(b.oy + 20, y - 46 * this.s - 12), 17, INK.ochre, 1);
+      this.text(this.ready, x, Math.max(b.oy + 20, y - 96 * this.s - 12), 17, INK.ochre, 1);
     }
   }
 
@@ -234,8 +263,8 @@ export class View {
   text(str, x, y, size, ink, alpha) {
     const { ctx } = this;
     ctx.globalAlpha = alpha;
-    ctx.font = `800 ${size}px Rockwell, "Roboto Slab", Georgia, serif`;
-    ctx.lineWidth = 4; ctx.strokeStyle = INK.key; ctx.fillStyle = ink;
+    ctx.font = `900 ${size}px ${DISPLAY}`;
+    ctx.lineWidth = 5; ctx.strokeStyle = INK.key; ctx.fillStyle = ink;
     const half = ctx.measureText(str).width / 2 + 6; x = Math.max(half, Math.min(this.w - half, x));
     ctx.strokeText(str, x, y); ctx.fillText(str, x, y);
     ctx.globalAlpha = 1;
@@ -244,8 +273,11 @@ export class View {
   // How far the runner is drawn above the roof. Long rides go higher.
   lift(p) { return 48 + Math.min(p.flight, 10) * 7; }
 
+  // Closer to you is bigger.
+  size(p) { return 1.1 + p.z * (0.3 + Math.min(p.flight, 10) * 0.022); }
+
   // The height in roof units, but never out of the top of the window.
-  rise(p) { return Math.max(0, Math.min(p.z * this.lift(p), this.toScreen(p.x, p.y)[1] / this.s - 34)); }
+  rise(p) { return Math.max(0, Math.min(p.z * this.lift(p), this.toScreen(p.x, p.y)[1] / this.s - 80 * this.size(p))); }
 
   // The powder line: this is what one tap sets off.
   fuseLine(ctx, g, now) {
@@ -291,6 +323,7 @@ export class View {
     ctx.fillStyle = INK.ochre; ctx.strokeStyle = INK.key; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(s.x, s.y, r, 0, TAU); ctx.fill(); ctx.stroke();
     ctx.lineWidth = 3.5; ctx.beginPath(); ctx.ellipse(s.x, s.y, r, r * 0.38, 0.5, 0, TAU); ctx.ellipse(s.x, s.y, r * 0.38, r, 0.5, 0, TAU); ctx.stroke();
     ctx.fillStyle = INK.red; ctx.beginPath(); ctx.arc(s.x, s.y, 11, 0, TAU); ctx.fill(); ctx.stroke();
+    const [lx, ly] = this.off(-0.62, -0.62); ctx.fillStyle = INK.paper; ctx.beginPath(); ctx.arc(s.x + lx * r, s.y + ly * r, 6, 0, TAU); ctx.fill();
   }
 
   dragonBody(ctx, d, now) {
@@ -321,8 +354,38 @@ export class View {
     for (let i = 1; i < 10; i++) { dot(7, i * C.H / 10, i); dot(C.W - 7, i * C.H / 10, i); }
   }
 
+  // The edge of a hole on top of a bloom, so nobody walks into it unawares.
+  rim(ctx, h, r) {
+    if (r < 8) return;
+    ctx.lineWidth = 6; ctx.strokeStyle = INK.key; ctx.beginPath(); ctx.arc(h.x, h.y, r, 0, TAU); ctx.stroke();
+    ctx.lineWidth = 2; ctx.strokeStyle = INK.lamp; ctx.stroke();
+  }
+
+  // Strips of paper that drift with the wind.
+  breeze(ctx, w, now) {
+    const a = Math.atan2(w.y, w.x), co = Math.cos(a), si = Math.sin(a), t = this.reduced ? 0 : now * 190;
+    ctx.strokeStyle = INK.paper; ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.globalAlpha = 0.5; ctx.beginPath();
+    for (let i = 0; i < 16; i++) {
+      const d = (i * 397 + t * (1 + (i % 3) * 0.2)) % 1700 - 850, q = ((i * 211) % 1500) - 750, x = C.W / 2 + co * d - si * q, y = C.H / 2 + si * d + co * q, l = 34 + (i % 4) * 14;
+      if (x < 40 || y < 40 || x > C.W - 40 || y > C.H - 40) continue;
+      ctx.moveTo(x - co * l, y - si * l); ctx.quadraticCurveTo(x - si * 8, y + co * 8, x + co * l, y + si * l);
+      ctx.moveTo(x + co * (l - 12) - si * 9, y + si * (l - 12) + co * 9); ctx.lineTo(x + co * l, y + si * l); ctx.lineTo(x + co * (l - 12) + si * 9, y + si * (l - 12) - co * 9);
+    }
+    ctx.stroke(); ctx.globalAlpha = 1;
+  }
+
+  // An open shaft: a framed well that never closes.
+  shaft(ctx, h, r) {
+    ctx.fillStyle = INK.key; ctx.beginPath(); ctx.arc(h.x, h.y, r + 9, 0, TAU); ctx.fill();
+    ctx.fillStyle = INK.paper; ctx.beginPath(); ctx.arc(h.x, h.y, r + 5, 0, TAU); ctx.fill();
+    ctx.strokeStyle = INK.red; ctx.lineWidth = 10; ctx.setLineDash([24, 24]); ctx.beginPath(); ctx.arc(h.x, h.y, r, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = INK.key; ctx.beginPath(); ctx.arc(h.x, h.y, r - 5, 0, TAU); ctx.fill();
+    ctx.strokeStyle = '#5a4468'; ctx.lineWidth = 3; for (const q of [0.72, 0.48]) { ctx.beginPath(); ctx.arc(h.x, h.y, r * q, 0, TAU); ctx.stroke(); }
+  }
+
   hole(ctx, h, r) {
     if (r < 3) return;
+    if (h.fixed) { this.shaft(ctx, h, r); return; }
     const rnd = rng(h.s * 7919), pts = [];
     for (let i = 0; i < 13; i++) { const a = (i / 13) * TAU + rnd() * 0.25; pts.push([Math.cos(a), Math.sin(a), 0.9 + rnd() * 0.2]); }
     const path = (k) => { ctx.beginPath(); pts.forEach(([c, s, j], i) => ctx[i ? 'lineTo' : 'moveTo'](h.x + c * r * j * k, h.y + s * r * j * k)); ctx.closePath(); };
@@ -366,16 +429,16 @@ export class View {
   }
 
   bomb(ctx, b, g, now) {
-    const age = g.t - b.born, left = C.BOMB_LIFE - age, lit = b.fuse >= 0, warn = !lit && left < C.BOMB_WARN;
+    const age = g.t - b.born, left = (b.life ?? C.BOMB_LIFE) - age, lit = b.fuse >= 0, warn = !lit && left < C.BOMB_WARN;
     const r = 15 * Math.min(1, 0.5 + age * 5) * (warn && !this.reduced ? 1 + 0.18 * Math.sin(age * 22) : 1);
     ctx.fillStyle = INK.key; ctx.beginPath(); ctx.arc(b.x, b.y, r + 3, 0, TAU); ctx.fill();
-    ctx.fillStyle = b.owner ? INK.pine : INK.paper; ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, TAU); ctx.fill();
-    ctx.fillStyle = INK.red;
-    if (b.owner) { ctx.fillStyle = INK.key; ctx.beginPath(); ctx.moveTo(b.x, b.y - r * 0.65); ctx.lineTo(b.x + r * 0.6, b.y + r * 0.4); ctx.lineTo(b.x - r * 0.6, b.y + r * 0.4); ctx.fill(); }
+    ctx.fillStyle = INK.paper; ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, TAU); ctx.fill();
+    ctx.fillStyle = PAPER.berry;
+    if (b.owner) { ctx.fillStyle = PAPER.blue; ctx.beginPath(); ctx.moveTo(b.x, b.y - r * 0.75); ctx.lineTo(b.x + r * 0.75, b.y); ctx.lineTo(b.x, b.y + r * 0.75); ctx.lineTo(b.x - r * 0.75, b.y); ctx.fill(); }
     else { ctx.beginPath(); ctx.arc(b.x, b.y, r * 0.45, 0, TAU); ctx.fill(); }
     if (!lit) { // the fuse winds down until the bomb goes off by itself
       ctx.strokeStyle = warn ? INK.red : INK.ochre; ctx.lineWidth = warn ? 6 : 3;
-      ctx.beginPath(); ctx.arc(b.x, b.y, 24, -Math.PI / 2, -Math.PI / 2 + TAU * Math.max(0, left / C.BOMB_LIFE)); ctx.stroke();
+      ctx.beginPath(); ctx.arc(b.x, b.y, 24, -Math.PI / 2, -Math.PI / 2 + TAU * Math.max(0, left / (b.life ?? C.BOMB_LIFE))); ctx.stroke();
     } else {
       ctx.strokeStyle = INK.ochre; ctx.lineWidth = 4; ctx.beginPath();
       for (let i = 0; i < 6; i++) { const a = i * 1.05 + b.id, l = 22 + (i % 2) * 9; ctx.moveTo(b.x + Math.cos(a) * 16, b.y + Math.sin(a) * 16); ctx.lineTo(b.x + Math.cos(a) * l, b.y + Math.sin(a) * l); }
@@ -386,10 +449,10 @@ export class View {
   // Where would this throw me? Where do I land?
   aim(ctx, g, p, b) {
     const k = g.k;
-    let x = p.x, y = p.y, a, far;
+    let x = p.x, y = p.y, a, far, drift = k.FLY_TIME;
     if (p.air) {
-      far = Math.hypot(p.vx, p.vy) * ((p.vz + Math.sqrt(p.vz * p.vz + 2 * g.G * p.z)) / g.G);
-      a = Math.atan2(p.vy, p.vx);
+      const wait = (p.vz + Math.sqrt(p.vz * p.vz + 2 * g.G * p.z)) / g.G;
+      far = Math.hypot(p.vx, p.vy) * wait; a = Math.atan2(p.vy, p.vx); drift = wait;
     } else {
       if (!b || g.opening) return;
       x += Math.cos(p.a) * k.SPEED * k.FUSE; y += Math.sin(p.a) * k.SPEED * k.FUSE;
@@ -405,7 +468,7 @@ export class View {
       a = p.shield > 0 ? p.a : Math.atan2(y - b.y, x - b.x); far = k.FLY_SPEED * k.FLY_TIME;
     }
     const fold = (v, m) => (v < C.EDGE ? 2 * C.EDGE - v : v > m - C.EDGE ? 2 * (m - C.EDGE) - v : v);
-    const ex = fold(x + Math.cos(a) * far, C.W), ey = fold(y + Math.sin(a) * far, C.H), bad = g.overHole(ex, ey);
+    const ex = fold(x + Math.cos(a) * far + (g.wind?.x ?? 0) * drift, C.W), ey = fold(y + Math.sin(a) * far + (g.wind?.y ?? 0) * drift, C.H), bad = g.overHole(ex, ey);
     ctx.strokeStyle = bad ? INK.red : INK.paper; ctx.lineWidth = p.air ? 5 : 3.5; ctx.globalAlpha = p.air ? 0.95 : 0.6;
     if (!p.air) { ctx.setLineDash([4, 13]); ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(ex, ey); ctx.stroke(); ctx.setLineDash([]); }
     ctx.beginPath();
@@ -426,78 +489,65 @@ export class View {
     ctx.restore();
   }
 
+  // Draws upright on the screen, whichever way the roof is turned.
+  upright(ctx, x, y, k, tilt, draw) {
+    const [ux, uy] = this.up;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(Math.atan2(uy, ux) + Math.PI / 2 + tilt); ctx.scale(k, k); draw(); ctx.restore();
+  }
+
   player(ctx, p, alpha, now, g) {
-    const x = p.px + (p.x - p.px) * alpha, y = p.py + (p.y - p.py) * alpha, z = p.z, [ux, uy] = this.up;
-    ctx.globalAlpha = 0.4; ctx.fillStyle = INK.key; ctx.beginPath(); ctx.arc(x, y, Math.max(12, 24 - z * 5), 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
-    const h = this.rise(p);
-    ctx.save();
-    ctx.translate(x + ux * h, y + uy * h); ctx.rotate(p.air && p.flight > 3 && !this.reduced ? p.a + Math.sin(now * 14) * 0.35 : p.a);
-    const k = 1 + z * (0.4 + Math.min(p.flight, 10) * 0.035); ctx.scale(k, k);
-    if (p.shield > 0) { ctx.strokeStyle = INK.paper; ctx.lineWidth = 3; ctx.setLineDash([8, 8]); ctx.beginPath(); ctx.arc(0, 0, 38, 0, TAU); ctx.stroke(); ctx.setLineDash([]); }
-    // feet or flying arms
-    const st = p.air ? 0 : Math.sin(g.t * 17) * 10;
-    ctx.fillStyle = INK.key;
-    for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(p.air ? -16 : s * st, s * (p.air ? 25 : 12), 11, 6, p.air ? -s * 0.6 : 0, 0, TAU); ctx.fill(); }
-    ctx.lineWidth = 3.5; ctx.strokeStyle = INK.key;
-    if (p.i === 0) { // straw hat
-      ctx.fillStyle = INK.ochre; ctx.beginPath(); ctx.arc(0, 0, 25, 0, TAU); ctx.fill(); ctx.stroke();
-      ctx.strokeStyle = '#a86a1d'; ctx.lineWidth = 2; for (const r of [19, 13]) { ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.stroke(); }
-      ctx.fillStyle = INK.red; ctx.beginPath(); ctx.arc(0, 0, 9, 0, TAU); ctx.fill();
-    } else { // paper parasol
-      ctx.fillStyle = INK.pine; ctx.beginPath(); for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU; ctx[i ? 'lineTo' : 'moveTo'](Math.cos(a) * 28, Math.sin(a) * 28); } ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.lineWidth = 2; ctx.beginPath(); for (let i = 0; i < 4; i++) { const a = (i / 8) * TAU; ctx.moveTo(-Math.cos(a) * 27, -Math.sin(a) * 27); ctx.lineTo(Math.cos(a) * 27, Math.sin(a) * 27); } ctx.stroke();
-      ctx.fillStyle = INK.paper; ctx.beginPath(); ctx.arc(0, 0, 7, 0, TAU); ctx.fill();
+    const x = p.px + (p.x - p.px) * alpha, y = p.py + (p.y - p.py) * alpha, z = p.z, [ux, uy] = this.up, h = this.rise(p);
+    // on the roof: shadow, and an arrow for the way you run
+    ctx.globalAlpha = 0.45; ctx.fillStyle = INK.key; ctx.beginPath(); ctx.arc(x, y, Math.max(12, 25 - z * 5), 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+    if (!p.air) {
+      ctx.save(); ctx.translate(x, y); ctx.rotate(p.a); ctx.fillStyle = p.i ? PAPER.blue : PAPER.berry; ctx.strokeStyle = INK.paper; ctx.lineWidth = 4; ctx.lineJoin = 'round';
+      ctx.beginPath(); ctx.moveTo(56, 0); ctx.lineTo(38, -13); ctx.lineTo(43, 0); ctx.lineTo(38, 13); ctx.closePath(); ctx.stroke(); ctx.fill(); ctx.restore();
     }
-    ctx.fillStyle = INK.paper; ctx.strokeStyle = INK.key; ctx.lineWidth = 2.5; // which way am I running?
-    ctx.beginPath(); ctx.moveTo(42, 0); ctx.lineTo(30, -8); ctx.lineTo(30, 8); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.restore();
+    if (p.shield > 0 && !g.opening) { ctx.strokeStyle = INK.paper; ctx.lineWidth = 4; ctx.setLineDash([10, 9]); ctx.beginPath(); ctx.arc(x, y, 40, 0, TAU); ctx.stroke(); ctx.setLineDash([]); }
+    const co = Math.cos(p.a), si = Math.sin(p.a), look = [-uy * co + ux * si, -(ux * co + uy * si)]; // right and down on the screen
+    const danger = !p.air && g.bombs.some((b) => b.fuse >= 0 && Math.hypot(b.x - p.x, b.y - p.y) < g.k.CORE + 26);
+    const cheer = p.i === 0 && this.cheer > now ? 1 : 0, mood = danger ? 'fear' : cheer || (p.air && p.flight > 1) ? 'joy' : 'calm';
+    const spin = p.air && !this.reduced ? look[0] * 0.28 + (p.flight > 4 ? Math.sin(now * 11) * 0.22 : 0) : look[0] * 0.09;
+    this.upright(ctx, x + ux * h, y + uy * h, this.size(p), spin, () => runner(ctx, p.i, { step: g.t * 17, look, mood, fly: p.air, cheer: p.air ? 0 : cheer }));
   }
 
   effect(ctx, f, now) {
     const k = (now - f.t) / f.d;
+    const calm = this.reduced, shade = this.off(4, 6);
     if (f.k === 'blast') {
-      const core = f.big ? C.SHELL_CORE * 1.5 : C.CORE, ring = f.big ? C.SHELL_RING * 1.15 : C.RING;
-      ctx.globalAlpha = (1 - k) * 0.9;
-      if (f.big) flower(ctx, f.x, f.y, ring, 'spiral', 0.3 + 0.7 * (1 - (1 - k) ** 3), 0.3);
-      if (k < 0.35) { ctx.fillStyle = INK.ochre; ctx.beginPath(); ctx.arc(f.x, f.y, core * (0.6 + k), 0, TAU); ctx.fill(); }
-      const o = 1 - (1 - k) ** 3;
-      ctx.lineCap = 'round'; ctx.lineWidth = 6;
-      for (let i = 0; i < 16; i++) {
-        const a = (i / 16) * TAU + f.n, r1 = ring * o * (i % 2 ? 1 : 0.8), r0 = r1 * (0.55 + 0.4 * k);
-        ctx.strokeStyle = i % 2 ? INK.paper : INK.red;
-        ctx.beginPath(); ctx.moveTo(f.x + Math.cos(a) * r0, f.y + Math.sin(a) * r0); ctx.lineTo(f.x + Math.cos(a) * r1, f.y + Math.sin(a) * r1); ctx.stroke();
-      }
+      const R = f.big ? C.SHELL_RING * 1.12 : this.k.RING * 0.92;
+      if (f.big) { // a wreath of small flowers around a big one
+        bloom(ctx, f.x, f.y, R, k, { suit: 0, kind: 'curl', n: 16, shade, calm, scraps: 20 });
+        for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU + 0.2; bloom(ctx, f.x + Math.cos(a) * R * 0.86, f.y + Math.sin(a) * R * 0.86, 58, k * 1.25 - 0.22, { suit: i % 2 ? 2 : 5, turn: i, shade, calm, scraps: 0, n: 9 }); }
+      } else bloom(ctx, f.x, f.y, R, k, { suit: f.n - 1, turn: f.n * 0.7, shade, calm });
+      if (k < 0.09 && !calm) flash(ctx, f.x, f.y, (f.big ? C.SHELL_CORE * 1.9 : this.k.CORE * 1.35), f.n);
     } else if (f.k === 'gala') {
-      if (k < 0) return;
-      ctx.globalAlpha = Math.min(1, 2 - 2 * k); flower(ctx, f.x, f.y, 95, f.figure, 0.2 + 0.8 * (1 - (1 - k) ** 3), 0);
+      bloom(ctx, f.x, f.y, 120, k, { suit: f.suit * 3 + 1, turn: f.suit, shade, calm });
     } else if (f.k === 'burst') {
-      ctx.globalAlpha = Math.min(1, 2 - 2 * k);
-      flower(ctx, f.x, f.y, 170, 'eight', 0.25 + 0.75 * (1 - (1 - k) ** 3), 0);
-      f.path.forEach((p, i) => { if (i % 2 === 0) flower(ctx, p.x, p.y, 48, 'ring', 0.3 + 0.7 * (1 - (1 - k) ** 2), i); });
+      f.path.forEach((p, i) => { if (i % 2 === 0) bloom(ctx, p.x, p.y, 62, k * 1.3 - i * 0.018, { suit: i / 2 + 2, turn: i, shade, calm, scraps: 4, n: 9 }); });
+      bloom(ctx, f.x, f.y, 180, k, { suit: 4, kind: 'curl', n: 14, shade, calm, scraps: 22 });
     } else if (f.k === 'puff') {
       ctx.globalAlpha = 0.6 * (1 - k); ctx.strokeStyle = INK.paper; ctx.lineWidth = 4;
       ctx.beginPath(); ctx.arc(f.x, f.y, 18 + 26 * k, 0, TAU); ctx.stroke();
     } else if (f.k === 'lantern') {
-      ctx.globalAlpha = 1 - k; flower(ctx, f.x, f.y, 90, 'arc', 0.3 + 0.7 * k, 0);
+      bloom(ctx, f.x, f.y, 88, k, { suit: 1, shade, calm, n: 10 });
     } else if (f.k === 'die') {
-      ctx.globalAlpha = Math.min(1, 2 - 2 * k); ctx.strokeStyle = INK.key; ctx.lineCap = 'round';
-      for (const [w, c] of [[16, INK.key], [8, INK.red]]) {
-        ctx.lineWidth = w; ctx.strokeStyle = c;
-        ctx.beginPath(); ctx.moveTo(f.x - 24, f.y - 24); ctx.lineTo(f.x + 24, f.y + 24); ctx.moveTo(f.x + 24, f.y - 24); ctx.lineTo(f.x - 24, f.y + 24); ctx.stroke();
-        ctx.beginPath(); ctx.arc(f.x, f.y, 44, 0, TAU); ctx.stroke();
-      }
+      // Burnt you are blown up and tumble, otherwise the hole swallows you.
+      const [ux, uy] = this.up, burnt = f.cause === 'core', h = burnt && !calm ? Math.sin(Math.min(1, k * 1.3) * Math.PI) * 90 : 0;
+      ctx.lineCap = 'round'; ctx.globalAlpha = Math.min(1, 3 - 3 * k);
+      for (const [w, ink] of [[15, INK.key], [7, INK.red]]) { ctx.lineWidth = w; ctx.strokeStyle = ink; ctx.beginPath(); ctx.arc(f.x, f.y, 46 + 14 * k, 0, TAU); ctx.stroke(); }
+      ctx.globalAlpha = 1;
+      const size = burnt ? 1.05 - Math.max(0, k - 0.75) * 4 : 1 - k;
+      if (size > 0.04) this.upright(ctx, f.x + ux * h, f.y + uy * h, size, calm ? 0 : k * (burnt ? 7 : 9), () => runner(ctx, f.i ?? 0, { mood: 'dizzy', fly: true, look: [0.2, 0.4], soot: burnt }));
     }
     ctx.globalAlpha = 1;
   }
 
   // The trail you laid goes up as a firework in exactly that shape.
   show(ctx, s, now) {
-    const k = (now - s.t) / s.d, n = s.trail.length;
+    const k = (now - s.t) / s.d, n = s.trail.length, R = s.granted ? 132 : 106, shade = this.off(4, 6);
+    const grow = 1 + (this.reduced ? 0 : 0.1 * k);
     // one after the other along the trail, all open after a second
-    const open = (i) => (this.reduced ? 1 : 1 - (1 - Math.max(0, Math.min(1, k * 3.4 - (i / n) * 1.2))) ** 3);
-    const grow = 1 + (this.reduced ? 0 : 0.14 * k), fall = this.reduced ? 0 : -50 * k * k;
-    ctx.globalAlpha = 0.95 * Math.min(1, (1 - k) * 2.2);
-    s.trail.forEach((p, i) => open(i) > 0 && flower(ctx, s.x + (p.x - s.x) * grow + this.up[0] * fall, s.y + (p.y - s.y) * grow + this.up[1] * fall, 84, s.figure, 0.15 + 0.85 * open(i), i));
-    ctx.globalAlpha = 1;
+    s.trail.forEach((p, i) => figureBloom(ctx, s.x + (p.x - s.x) * grow, s.y + (p.y - s.y) * grow, R, this.reduced ? 0.3 + 0.7 * k : k * 1.45 - (i / n) * 0.42, s.figure, { turn: i, shade, calm: this.reduced, scraps: 5 }));
   }
 }

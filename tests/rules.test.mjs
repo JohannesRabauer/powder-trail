@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Game, C, POWDERS, WISHES, classify, shows, holeRadius } from '../public/js/rules.js';
+import { Game, C, POWDERS, TWISTS, WISHES, classify, progress, shows, holeRadius } from '../public/js/rules.js';
+import { draws } from './bots.mjs';
 
 const run = (g, secs, input = [{}]) => { for (let i = 0; i < Math.round(secs / C.DT); i++) g.step(input); };
 const bomb = (g, x, y, extra = {}) => { const b = { id: g.nextId++, owner: 0, born: g.t, fuse: -1, x, y, ...extra }; g.bombs.push(b); return b; };
@@ -253,4 +254,70 @@ test('duel: blasts of the same instant do not depend on who comes first', () => 
   g.step([{}, {}]);
   assert.deepEqual(g.players.map((p) => p.cause), ['core', 'core']);
   assert.equal(g.over.winner, -1);
+});
+
+test('a hand that lags and wobbles can draw the big shapes and has time left to light it', () => {
+  for (const f of ['ring', 'spiral', 'eight']) {
+    const times = Array.from({ length: 40 }, (_, i) => draws(f, i + 1, 0.6)).filter(Boolean);
+    assert.ok(times.length >= 36, `${f} ${times.length}`);
+    assert.ok(times.sort((a, b) => a - b)[times.length >> 1] < (f === 'ring' ? C.BOMB_LIFE : C.BOMB_LONG) - 4, f);
+  }
+});
+
+test('the picture of the wish fills up as the shape grows', () => {
+  let last = 0;
+  for (let n = 3; n <= ring.length; n++) { const v = progress(ring.slice(0, n), 'ring'); assert.ok(v >= last && v <= 1); last = v; }
+  assert.equal(last, 1);
+});
+
+test('a wish that was ready when lit is granted, even if a bomb of it burns up', () => {
+  const g = quietGame();
+  g.wish = 'ring';
+  assert.equal(ride(g, ring.slice(0, 7), { wish: 'ring' }), 1000 * C.WISH);
+});
+
+test('from act 4 on the game waits for a choice between two programmes', () => {
+  const g = quietGame();
+  g.act = 3;
+  g.nextAct();
+  assert.equal(g.offer.length, 2);
+  assert.notEqual(g.offer[0], g.offer[1]);
+  const t = g.t; run(g, 0.5); assert.equal(g.t, t);
+  const w = g.offer[1];
+  g.choose(1);
+  assert.equal(g.twist, w);
+  run(g, 0.1); assert.ok(g.t > t);
+  g.nextAct();
+  assert.ok(!g.offer.includes(w), 'never the one that just ended');
+});
+
+test('every programme changes the roof and cleans up after itself', () => {
+  for (const w of TWISTS) {
+    const g = new Game({ seed: 3 });
+    g.act = 5; place(g, 640, 400);
+    g.setTwist(w); g.step([{}]);
+    assert.equal(g.lanterns.length, { lanterns: 5, shells: 1 }[w] ?? 2, w);
+    assert.equal(g.shells.length, { lanterns: 0, shells: 3 }[w] ?? 1, w);
+    assert.equal(g.holes.filter((h) => h.fixed).length, w === 'shafts' ? C.SHAFTS : 0);
+    for (const h of g.holes) assert.ok(Math.hypot(h.x - 640, h.y - 400) > C.SHAFT_R + 60, 'never under your feet');
+    assert.equal(!!g.wind, w === 'wind');
+    assert.equal(g.k.FUSE < C.FUSE, w === 'rush');
+    g.setTwist(w === 'hunt' ? 'wind' : 'hunt'); g.step([{}]);
+    assert.ok(!g.holes.some((h) => h.fixed) && g.k.FUSE === C.FUSE && g.lanterns.length === 2);
+  }
+});
+
+test('the wind carries you, but only in the air', () => {
+  const g = quietGame();
+  place(g, 600, 400); g.wind = { x: 0, y: 100 };
+  run(g, 0.2); assert.ok(Math.abs(g.players[0].y - 400) < 1);
+  g.launch(g.players[0], 0, 1); run(g, 0.3);
+  assert.ok(Math.abs(g.players[0].y - 430) < 2);
+});
+
+test('the first programme of a daily run starts once the opening is over', () => {
+  const g = new Game({ seed: 5, opening: true, twist: 'wind' });
+  g.step([{}]); assert.equal(g.twist, null);
+  g.step([{ light: true }]); run(g, 6);
+  assert.equal(g.twist, 'wind');
 });

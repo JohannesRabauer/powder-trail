@@ -11,9 +11,10 @@ You drop a bomb with every beat, and you have no other weapon. One tap lights th
 - Before you tap, the game shows the bomb you would light: red hatched core (deadly), dashed ring (throws you) and the spot where you would land. A cross means the tap or the landing would kill you. The dotted line shows which bombs belong to the chain.
 - The trick: run a loop back to your own trail, light it there, and ride the chain. You can also light bombs while flying.
 - **Points:** only a ride pays well, which means at least two blasts without landing. Each blast is then worth its place in the chain times your flight multiplier. Points are safe once you stand on the roof again.
-- **Wishes:** the crowd asks for a shape (arc, ring, wave, spiral, figure eight). The picture at the top lights up when your trail has it. A wish you ride pays double.
-- **Acts:** three landed rides bring the next act and give a lost life back. Act 2 adds big shells that throw you far, act 3 a paper dragon that eats your trail, act 4 a second shell, act 5 holes that stay open longer.
+- **Wishes:** the crowd asks for a shape (arc, ring, wave, spiral, figure eight). The picture at the top fills up as your trail takes shape, and lights up when it is done. A wish you ride pays double. While a spiral or an eight is wanted, bombs last 16 seconds instead of 12.
+- **Acts:** three landed rides bring the next act and give a lost life back. Act 2 adds big shells that throw you far, act 3 a paper dragon that eats your trail. From act 4 on you pick one of two programmes for every act: night wind, lantern night, dragon hunt, shell garden, open shafts or quick fuses.
 - The applause fades only while you are on the ground. The run ends when it runs out or when you have no lives left.
+- **The daily run** gives everyone the same roof and starts with a programme that changes every day.
 - **Goals** teach the next trick and open new powders: quick, feather and heavy. They play differently, and each keeps its own best score.
 
 **Two players** share one roof and one device. All bombs join into one chain, no matter who lights it, and the big shell in the middle belongs to both. First to three rounds wins. After 25 seconds the holes stay open.
@@ -43,6 +44,8 @@ npm run balance    # table of how the bots score
 - `public/` is everything that gets published. `js/rules.js` holds the rules without any DOM access, with a seeded random generator and a fixed time step.
 - `tests/bots.mjs` has the bots. To watch one play, start the local server, start a run and enter this in the browser console:
   `powderTrail.autopilot = (await import('/bots.mjs')).rider(1)`
+- The look follows `STYLE.md`. `public/series.css` and `public/js/series.js` are shared by ten games and stay unchanged here. `public/js/paper.js` draws the blooms, runners and audience.
+- `tools/audit.js` walks through every card in both languages and lists clipped or tiny text.
 - `tools/freeze.js` stops the clock of the page and plays it in short stretches with real pointer and key events. `PLAYTEST.md` has the findings from doing that.
 - A push to `main` runs the tests and then publishes `public/` to GitHub Pages.
 
@@ -59,9 +62,10 @@ In jedem Takt fällt hinter dir eine Bombe, eine andere Waffe hast du nicht. Ein
 - Vor dem Zünden siehst du den roten Kern, den gestrichelten Ring und die Stelle, an der du landen würdest. Ein Kreuz heißt: Das wäre tödlich.
 - Der Kniff: Lauf eine Schleife zurück zu deiner Spur, zünde sie dort und reite die Kette. Auch im Flug kannst du zünden.
 - **Punkte:** Nur ein Ritt lohnt sich, also mindestens zwei Explosionen ohne Landung. Sicher sind die Punkte erst, wenn du wieder auf dem Dach stehst.
-- **Wünsche:** Das Publikum wünscht sich eine Figur. Das Bild oben leuchtet, sobald deine Spur passt. Ein gerittener Wunsch zählt doppelt.
-- **Akte:** Drei gelandete Ritte bringen den nächsten Akt und ein verlorenes Leben zurück. Es kommen große Böller, ein Papierdrache, der deine Spur frisst, und ein mürbes Dach.
+- **Wünsche:** Das Publikum wünscht sich eine Figur. Das Bild oben füllt sich mit deiner Spur und leuchtet, sobald sie passt. Ein gerittener Wunsch zählt doppelt.
+- **Akte:** Drei gelandete Ritte bringen den nächsten Akt und ein verlorenes Leben zurück. Erst kommen große Böller, dann ein Papierdrache, der deine Spur frisst. Ab Akt 4 wählst du für jeden Akt eins von zwei Programmen: Nachtwind, Laternenfest, Drachenjagd, Böllergarten, offene Schächte oder schnelle Lunten.
 - Der Applaus schwindet nur, solange du am Boden bist. Schluss ist, wenn er verklingt oder du keine Leben mehr hast.
+- **Die Tagesrunde** hat für alle das gleiche Dach und jeden Tag ein anderes erstes Programm.
 - **Ziele** zeigen dir den nächsten Kniff und öffnen neue Pulver: Blitz-, Feder- und Donnerpulver, jedes mit eigenem Rekord.
 
 **Zu zweit** spielt ihr auf einem Dach und einem Gerät. Alle Bomben bilden eine gemeinsame Kette. Wer zuerst drei Runden holt, gewinnt.

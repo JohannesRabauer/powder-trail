@@ -10,13 +10,18 @@ export const GOALS = [
   { id: 'relight1', need: 1, value: (r) => r.relights },
   { id: 'wish3', need: 3, value: (r) => r.wishes },
   { id: 'dragon1', need: 1, value: (r) => r.dragons },
+  { id: 'daily', need: 10000, value: (r) => (r.daily ? r.score : 0) },
   { id: 'ride10', need: 10, value: (r) => r.bestFlight },
   { id: 'pot5000', need: 5000, value: (r) => r.bestPot },
   { id: 'figures4', need: 4, value: (r) => r.figures.length },
+  { id: 'spiral1', need: 1, value: (r) => Number(r.granted.includes('spiral')) },
   { id: 'dragonFull', need: 8, value: (r) => r.fullDragon },
   { id: 'clean3', need: 3, value: (r) => r.clean },
+  { id: 'eight1', need: 1, value: (r) => Number(r.granted.includes('eight')) },
   { id: 'act5', need: 5, value: (r) => r.act },
+  { id: 'twist3', need: 3, value: (r) => r.twists.length },
   { id: 'ride15', need: 15, value: (r) => r.bestFlight },
+  { id: 'act8', need: 8, value: (r) => r.act },
   { id: 'pot20000', need: 20000, value: (r) => r.bestPot },
   { id: 'score250000', need: 250000, value: (r) => r.score },
 ];
@@ -41,4 +46,10 @@ export function nearMiss({ run, best, rides, ridesNeeded, goals }) {
   }
   list.sort((a, b) => b.part - a.part);
   return list[0]?.part >= 0.5 ? list[0] : null;
+}
+
+// Everyone who plays on the same day gets the same roof and the same first programme.
+export function daily(date, twists) {
+  const n = Math.round(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 864e5);
+  return { day: n, seed: Math.imul(n, 2654435761) >>> 0, twist: twists[n % twists.length] };
 }

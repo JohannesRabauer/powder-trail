@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GOALS, OPENS, clean, open, reached, powders, nextPowder, nearMiss } from '../public/js/goals.js';
-import { POWDERS, Game } from '../public/js/rules.js';
+import { GOALS, OPENS, clean, open, reached, powders, nextPowder, nearMiss, daily } from '../public/js/goals.js';
+import { POWDERS, TWISTS, Game } from '../public/js/rules.js';
 import { STRINGS } from '../public/js/i18n.js';
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
@@ -35,4 +35,11 @@ test('the end card names what was closest', () => {
   assert.equal(nearMiss({ run, best: 9000, rides: 2, ridesNeeded: 3, goals: [] }).kind, 'act');
   assert.equal(nearMiss({ run: { ...run, bestFlight: 2 }, best: 0, rides: 0, ridesNeeded: 3, goals: [] }).id, 'ride3');
   assert.equal(nearMiss({ run: fresh(), best: 0, rides: 0, ridesNeeded: 3, goals: [] }), null);
+});
+
+test('the daily run is the same all day and different tomorrow', () => {
+  const a = daily(new Date(2026, 11, 24, 0, 5), TWISTS), b = daily(new Date(2026, 11, 24, 23, 55), TWISTS), c = daily(new Date(2026, 11, 25), TWISTS);
+  assert.deepEqual(a, b);
+  assert.equal(c.day, a.day + 1);
+  assert.ok(c.seed !== a.seed && c.twist !== a.twist);
 });

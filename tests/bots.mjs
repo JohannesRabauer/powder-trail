@@ -1,5 +1,5 @@
 // Bots of different skill, used by the tests and by tools/balance.mjs.
-import { Game, C, rng } from '../public/js/rules.js';
+import { Game, C, rng, shows } from '../public/js/rules.js';
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const EDGE = 70;
@@ -234,11 +234,12 @@ function value(g, policy, light) {
   return (p.alive ? 0 : -4000) + (c.score - g.score) + (c.over ? -2000 : 0);
 }
 
-export function play(makeBot, seed, { maxT = 400, powder = 'black' } = {}) {
-  const g = new Game({ seed, powder, opening: true });
+export function play(makeBot, seed, { maxT = 400, powder = 'black', twist = null } = {}) {
+  const g = new Game({ seed, powder, twist, opening: true });
   const bot = makeBot(seed);
   const causes = {}, marks = [];
   while (!g.over && g.t < maxT) {
+    if (g.offer) g.choose(seed % 2);
     g.step(bot(g));
     for (const e of g.takeEvents()) if (e.type === 'die') causes[e.cause] = (causes[e.cause] || 0) + 1; else if (e.type === 'act') marks.push(Math.round(g.t));
   }
@@ -272,6 +273,28 @@ export function playDuel(seed) {
   const bots = [duelist(0, seed), duelist(1, seed)];
   while (!g.over && g.t < 200) g.step([bots[0](g), bots[1](g)]);
   return { t: g.t, winner: g.over?.winner, cause: g.over?.reason };
+}
+
+// How a hand draws a shape: steers along it with lag and wobble, nothing else. Returns the seconds until the shape is there,
+// or null when the oldest bombs went off before.
+export function draws(figure, seed, wobble = 0.35) {
+  const g = new Game({ seed }), r = rng(seed * 13 + 5), p = g.players[0], side = r() < 0.5 ? 1 : -1;
+  g.lanterns = []; g.wish = figure;
+  Object.assign(p, { x: C.W * 0.5, y: C.H * (figure === 'eight' ? 0.5 : 0.5 + side * 0.33), a: 0 });
+  let think = 0, a = 0, turned = 0;
+  while (g.t < C.BOMB_LONG + 1) {
+    if ((think -= C.DT) <= 0) {
+      think = 0.2;
+      const size = 1 + (r() - 0.5) * 0.3;
+      if (figure === 'eight') { const s = turned < 360 ? 1 : -1; a = p.a + s * 0.2 * C.SPEED / (150 * size); } else a = p.a - side * 0.2 * C.SPEED / (Math.max(110, 260 - turned * 0.32) * size);
+      turned += Math.abs(wrap(a - p.a)) * 180 / Math.PI;
+      a += (r() - 0.5) * wobble;
+    }
+    g.step([{ a }]);
+    if (g.burning() || !p.alive) return null;
+    if (shows(g.trail(0), figure)) return g.t;
+  }
+  return null;
 }
 
 export const median = (v) => v.slice().sort((a, b) => a - b)[v.length >> 1];

@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { STRINGS, pickLanguage, setLanguage, t } from '../public/js/i18n.js';
+import { STRINGS, setLanguage, t } from '../public/js/i18n.js';
+import { WORDS } from '../public/js/series.js';
+import { TWISTS } from '../public/js/rules.js';
 
 const { en, de } = STRINGS;
 test('both languages have the same keys, all filled', () => {
@@ -17,14 +19,17 @@ test('German uses real umlauts and the informal du', () => {
 });
 test('every key used in the page and the code exists', () => {
   const read = (f) => readFileSync(new URL('../public/' + f, import.meta.url), 'utf8');
-  for (const m of read('index.html').matchAll(/data-(?:t|aria)="(\w+)"/g)) assert.ok(en[m[1]], m[1]);
-  for (const m of read('js/main.js').matchAll(/\bt\('(\w+)'[,)]/g)) assert.ok(en[m[1]], m[1]);
+  for (const m of read('index.html').matchAll(/data-(?:t|aria)="(\w+)"/g)) assert.ok(en[m[1]] ?? WORDS.en[m[1]], m[1]);
+  for (const m of read('js/main.js').matchAll(/\bt\('(\w+)'[,)]/g)) assert.ok(en[m[1]] ?? WORDS.en[m[1]], m[1]);
 });
-test('language choice', () => {
-  assert.equal(pickLanguage(null, 'de-AT'), 'de');
-  assert.equal(pickLanguage(null, 'fr'), 'en');
-  assert.equal(pickLanguage('en', 'de'), 'en');
-  assert.equal(pickLanguage('xx', undefined), 'en');
+test('words shared by the series are not translated a second time', () => {
+  for (const k in WORDS.en) assert.ok(!(k in en), k);
+  for (const w of TWISTS) for (const end of ['', 'About']) assert.ok(en['twist' + w[0].toUpperCase() + w.slice(1) + end], w);
+});
+test('numbers follow the language', () => {
   setLanguage('de');
-  assert.equal(t('best', { n: 12345 }), 'Rekord: 12.345');
+  assert.equal(t('bestIs', { n: 12345 }), 'Rekord: 12.345');
+  assert.equal(t('play'), 'Spielen');
+  setLanguage('en');
+  assert.equal(t('bestIs', { n: 12345 }), 'Best: 12,345');
 });

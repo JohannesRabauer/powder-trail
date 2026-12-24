@@ -6,7 +6,7 @@ export const C = {
   SPEED: 205, TURN: 7.5,          // running never stops, you only steer
   BEAT: 0.5, DROP_BACK: 24,       // one bomb per beat, a step behind you
   CORE: 62, RING: 155,            // core kills and breaks the floor, ring throws and lights
-  FUSE: 0.2, BOMB_LIFE: 12, BOMB_WARN: 2,
+  FUSE: 0.2, BOMB_LIFE: 12, BOMB_LONG: 16, BOMB_WARN: 2,
   FLY_SPEED: 430, FLY_TIME: 0.62, AIR_TURN: 2.6, Z_MAX: 1.7,
   HOLE_OPEN: 4.5, HOLE_CLOSE: 3, HOLE_LIP: 9,
   LIVES: 3, RESPAWN: 1.1, SHIELD: 1.2,
@@ -17,7 +17,8 @@ export const C = {
   FIGURE_MIN: 5, WISH: 2, WISH_APPLAUSE: 10, SELF_LIT: 0.2,
   SHELL_CORE: 78, SHELL_RING: 235, SHELL_SPEED: 1.3, SHELL_LIFT: 1.25, SHELL_BACK: 5, SHELL_LINKS: 3,
   DRAGON_SPEED: 118, DRAGON_BITE: 30, DRAGON_BACK: 9, DRAGON_PAY: 100, DRAGON_APPLAUSE: 8,
-  ACT_SHELL: 2, ACT_DRAGON: 3, ACT_MORE: 4, ACT_WORN: 5,
+  ACT_SHELL: 2, ACT_DRAGON: 3, ACT_CHOICE: 4, ACT_WORN: 7,
+  WIND: 115, WIND_PAY: 1.5, HUNT_SPEED: 1.45, HUNT_PAY: 2, HUNT_BACK: 3, SHAFTS: 3, SHAFT_R: 88, SHAFT_WISH: 3, RUSH_FUSE: 0.6, RUSH_DRAIN: 0.5,
   OPENING: 9, OPENING_WAIT: 7,
   DUEL_READY: 1.6, DUEL_CRUMBLE: 25, DUEL_TIE: 0.12, DUEL_WINS: 3,
 };
@@ -34,6 +35,11 @@ export const POWDERS = {
 
 // What the crowd may ask for, act by act. The plain line is never wanted.
 export const WISHES = [['arc', 'ring'], ['arc', 'ring', 'wave'], ['ring', 'wave', 'spiral'], ['ring', 'wave', 'spiral', 'eight']];
+
+// From act 4 on the player picks one of two programmes for every act. The daily run starts with one.
+// wind: carries you in the air, rides pay more. lanterns: five of them, but no shells. hunt: a fast dragon that pays double.
+// shells: three big ones, but only one lantern. shafts: open shafts in the roof, wishes pay triple. rush: racing fuses, patient crowd.
+export const TWISTS = ['wind', 'lanterns', 'hunt', 'shells', 'shafts', 'rush'];
 
 export function rng(seed) {
   let a = seed >>> 0;
@@ -57,9 +63,10 @@ function newPlayer(i, x, y, a, beat) {
   };
 }
 
-const newChain = () => ({ count: 0, pot: 0, best: 0, own: false, gift: false, trail: [] });
+const newChain = () => ({ count: 0, pot: 0, best: 0, own: false, gift: false, wish: null, trail: [] });
 
 export function holeRadius(h, t) {
+  if (h.fixed) return h.r;
   const age = t - h.t, r = h.r ?? C.CORE;
   const stay = h.stay ?? C.HOLE_OPEN;
   if (age < stay) return r;
@@ -67,7 +74,7 @@ export function holeRadius(h, t) {
 }
 
 export class Game {
-  constructor({ mode = 'solo', seed = 1, powder = 'black', opening = false } = {}) {
+  constructor({ mode = 'solo', seed = 1, powder = 'black', opening = false, twist = null } = {}) {
     const k = this.k = { ...C, ...POWDERS[powder] };
     this.powder = powder;
     this.G = 8 / (k.FLY_TIME * k.FLY_TIME); // gravity so that a hop peaks at height 1
@@ -91,9 +98,13 @@ export class Game {
     this.shells = [];           // big shells: only a chain can light them
     this.dragon = null;         // eats your trail
     this.dragonBack = 1.5;
+    this.twist = null;          // the programme of this act
+    this.later = twist;         // starts once the opening is over
+    this.offer = null;          // two programmes to choose from; the game waits
+    this.wind = null;
     this.guide = false;         // hands off the controls? Then the first ride steers itself
     this.opening = false;
-    this.stats = { bestChain: 0, bestFlight: 0, bestPot: 0, bestFigure: null, bestTrail: [], lanterns: 0, figures: [], wishes: 0, shells: 0, relights: 0, dragons: 0, fullDragon: 0, act: 1, deaths: 0, clean: 1 };
+    this.stats = { bestChain: 0, bestFlight: 0, bestPot: 0, bestFigure: null, bestTrail: [], lanterns: 0, figures: [], granted: [], twists: [], wishes: 0, shells: 0, relights: 0, dragons: 0, fullDragon: 0, act: 1, deaths: 0, clean: 1 };
     this.over = null;           // null | {reason, winner?}
     this.events = [];
     this.quiet = false;
@@ -133,7 +144,7 @@ export class Game {
     g.chain = { ...this.chain, trail: this.chain.trail.slice() };
     g.shells = this.shells.map((s) => ({ ...s }));
     g.dragon = this.dragon && { ...this.dragon, path: this.dragon.path.slice() };
-    g.stats = { ...this.stats, figures: this.stats.figures.slice() };
+    g.stats = { ...this.stats, figures: this.stats.figures.slice(), granted: this.stats.granted.slice(), twists: this.stats.twists.slice() };
     g.random = rng(12345);
     g.events = [];
     g.quiet = true;
@@ -171,7 +182,7 @@ export class Game {
     for (let k = 0; k < 10; k++) {
       const x = 230 + this.random() * (C.W - 460), y = 200 + this.random() * (C.H - 400);
       let d = 1e9;
-      for (const o of [...this.players, ...this.lanterns, ...this.shells]) d = Math.min(d, Math.hypot(o.x - x, o.y - y));
+      for (const o of [...this.players, ...this.lanterns, ...this.shells, ...this.holes.filter((h) => h.fixed)]) d = Math.min(d, Math.hypot(o.x - x, o.y - y));
       if (d > bestD) { bestD = d; best = { x, y }; }
     }
     return best;
@@ -195,6 +206,8 @@ export class Game {
     const b = this.target(i);
     if (!b) { this.emit('dud', { i }); return false; }
     if (p.air && this.chain.count) this.stats.relights++;
+    // Once the shape is there and lit, the wish counts, even if a blast swallows a bomb of it.
+    if (this.wish && !this.opening && shows(this.trail(i), this.wish)) this.chain.wish = this.wish;
     b.fuse = this.k.FUSE;
     if (this.opening) this.chain.gift = true;
     this.opening = false;
@@ -233,6 +246,7 @@ export class Game {
     const dt = C.DT;
     for (const p of this.players) { p.px = p.x; p.py = p.y; p.pz = p.z; }
     if (this.over) return;
+    if (this.offer) { if (!this.quiet) return; this.choose(0); }
     if (this.ready > 0) { this.ready -= dt; if (this.ready <= 0) this.emit('go', {}); return; }
     this.t += dt;
 
@@ -268,6 +282,7 @@ export class Game {
       p.beat += this.k.BEAT;
       const b = {
         id: this.nextId++, owner: p.i, born: this.t, fuse: -1,
+        life: this.wish === 'spiral' || this.wish === 'eight' ? C.BOMB_LONG : C.BOMB_LIFE, // big shapes need time
         x: clamp(p.x - Math.cos(p.a) * C.DROP_BACK, C.EDGE, C.W - C.EDGE),
         y: clamp(p.y - Math.sin(p.a) * C.DROP_BACK, C.EDGE, C.H - C.EDGE),
       };
@@ -281,7 +296,7 @@ export class Game {
     const v = Math.hypot(p.vx, p.vy);
     if (inp.a != null) a = turnTo(a, inp.a, this.k.AIR_TURN * dt);
     p.vx = Math.cos(a) * v; p.vy = Math.sin(a) * v;
-    p.x += p.vx * dt; p.y += p.vy * dt;
+    p.x += (p.vx + (this.wind?.x ?? 0)) * dt; p.y += (p.vy + (this.wind?.y ?? 0)) * dt;
     // The festoon net around the roof bounces you back.
     if (p.x < C.EDGE || p.x > C.W - C.EDGE) { p.x = clamp(p.x, C.EDGE, C.W - C.EDGE); p.vx = -p.vx; this.emit('bounce', { i: p.i, x: p.x, y: p.y }); }
     if (p.y < C.EDGE || p.y > C.H - C.EDGE) { p.y = clamp(p.y, C.EDGE, C.H - C.EDGE); p.vy = -p.vy; this.emit('bounce', { i: p.i, x: p.x, y: p.y }); }
@@ -314,7 +329,7 @@ export class Game {
     let blew = null;
     for (const b of this.bombs) {
       if (b.fuse < 0) {
-        if (this.t - b.born > C.BOMB_LIFE) { b.fuse = this.k.FUSE; this.calm = false; this.emit('selflight', { x: b.x, y: b.y }); }
+        if (this.t - b.born > (b.life ?? C.BOMB_LIFE)) { b.fuse = this.k.FUSE; this.calm = false; this.emit('selflight', { x: b.x, y: b.y }); }
       } else if ((b.fuse -= dt) <= 0) (blew ||= []).push(b);
     }
     for (const s of this.shells) if (s.on && s.fuse >= 0 && (s.fuse -= dt) <= 0) { s.on = false; s.back = C.SHELL_BACK; (blew ||= []).push({ id: this.nextId++, x: s.x, y: s.y, owner: -1, big: true }); }
@@ -360,7 +375,7 @@ export class Game {
     c.count += b.big ? C.SHELL_LINKS : 1;
     // Only a ride pays well: a blast you watch from the ground or after a single hop is worth 10, however long the chain.
     const flight = this.players[0].flight;
-    const pay = this.mode !== 'solo' ? 0 : flight >= C.RIDE ? (c.gift ? 2 : 10) * c.count * flight : 10; // the trail you were given pays little
+    const pay = this.mode !== 'solo' ? 0 : flight >= C.RIDE ? Math.round((c.gift ? 2 : 10) * c.count * flight * (this.wind ? C.WIND_PAY : 1)) : 10; // the trail you were given pays little
     c.pot += pay;
     c.best = Math.max(c.best, this.players[0].flight);
     if (!b.big) c.trail.push({ x: b.x, y: b.y, id: b.id });
@@ -370,18 +385,19 @@ export class Game {
   }
 
   burst(dr) {
-    const pay = C.DRAGON_PAY * (1 + dr.eaten) * Math.max(1, this.players[0].flight);
+    const hunt = this.twist === 'hunt', pay = C.DRAGON_PAY * (1 + dr.eaten) * Math.max(1, this.players[0].flight) * (hunt ? C.HUNT_PAY : 1);
     this.chain.pot += pay;
     this.applause = Math.min(100, this.applause + C.DRAGON_APPLAUSE);
     this.stats.dragons++;
     this.stats.fullDragon = Math.max(this.stats.fullDragon, dr.eaten);
-    this.dragon = null; this.dragonBack = C.DRAGON_BACK;
+    this.dragon = null; this.dragonBack = hunt ? C.HUNT_BACK : C.DRAGON_BACK;
     this.emit('burst', { x: dr.x, y: dr.y, pay, eaten: dr.eaten, path: dr.path });
   }
 
   // The paper dragon follows the smell of powder and bites holes into your trail.
   feast(dt) {
-    if (this.mode !== 'solo' || this.act < C.ACT_DRAGON || this.over) return;
+    if (this.mode !== 'solo' || (this.act < C.ACT_DRAGON && this.twist !== 'hunt') || this.over) return;
+    const speed = C.DRAGON_SPEED * (this.twist === 'hunt' ? C.HUNT_SPEED : 1);
     let d = this.dragon;
     if (!d) {
       if ((this.dragonBack -= dt) > 0) return;
@@ -398,7 +414,7 @@ export class Game {
     }
     const to = goal ?? { x: C.W / 2 + Math.cos(this.t * 0.7) * 300, y: C.H / 2 + Math.sin(this.t * 0.7) * 180 };
     d.a = turnTo(d.a, Math.atan2(to.y - d.y, to.x - d.x), 3.2 * dt);
-    d.x += Math.cos(d.a) * C.DRAGON_SPEED * dt; d.y += Math.sin(d.a) * C.DRAGON_SPEED * dt;
+    d.x += Math.cos(d.a) * speed * dt; d.y += Math.sin(d.a) * speed * dt;
     const last = d.path[0];
     if (!last || Math.hypot(last.x - d.x, last.y - d.y) > 14) { d.path.unshift({ x: d.x, y: d.y }); d.path.length = Math.min(d.path.length, 10 + d.eaten * 2); }
   }
@@ -453,12 +469,13 @@ export class Game {
         this.emit('lantern', { x: l.x, y: l.y, pay: C.LANTERN_PAY * p.flight, flight: p.flight });
       }
     }
-    const shells = this.act >= C.ACT_MORE ? 2 : this.act >= C.ACT_SHELL ? 1 : 0;
+    if (this.later && !this.opening && p.alive && !p.air && !this.chain.count && !this.burning()) { this.setTwist(this.later); this.later = null; }
+    const shells = this.twist === 'shells' ? 3 : this.twist === 'lanterns' ? 0 : this.act >= C.ACT_SHELL ? 1 : 0;
     while (this.shells.length < shells) this.shells.push({ id: this.nextId++, x: -999, y: -999, on: false, back: 0.4, fuse: -1 });
     this.restock(dt);
     if (this.chain.count && p.alive && !p.air && !this.burning()) this.bank();
     if (!this.calm && p.alive && !p.air) { // while you fly, the crowd holds its breath
-      this.applause -= (C.DRAIN + C.DRAIN_ACT * (this.act - 1) + C.DRAIN_GROWTH * this.t) * dt;
+      this.applause -= (C.DRAIN + C.DRAIN_ACT * (this.act - 1) + C.DRAIN_GROWTH * this.t) * (this.twist === 'rush' ? C.RUSH_DRAIN : 1) * dt;
       if (this.applause <= 0) { this.applause = 0; this.finish('bored'); }
     }
   }
@@ -476,13 +493,13 @@ export class Game {
   bank() {
     const c = this.chain;
     const trail = c.trail.slice().sort((a, b) => a.id - b.id);
-    const figure = shows(trail, this.wish) ? this.wish : classify(trail);
+    const figure = c.wish === this.wish && this.wish || shows(trail, this.wish) ? this.wish : classify(trail);
     let factor = 1, cheer = 0;
     const s = this.stats;
     const mine = !c.gift;       // the opening is a present and reaches no goals
     if (mine && figure !== 'spark' && !s.figures.includes(figure)) s.figures.push(figure);
     const granted = c.own && c.best >= C.RIDE && figure === this.wish;
-    if (granted) { factor = C.WISH; cheer = C.WISH_APPLAUSE; if (mine) s.wishes++; }
+    if (granted) { factor = this.twist === 'shafts' ? C.SHAFT_WISH : C.WISH; cheer = C.WISH_APPLAUSE; if (mine) { s.wishes++; if (!s.granted.includes(figure)) s.granted.push(figure); } }
     if (!c.own) factor = C.SELF_LIT; // nobody claps for a trail that went off by itself
     const pay = Math.round(c.pot * factor);
     this.score += pay;
@@ -512,6 +529,50 @@ export class Game {
     const life = this.lives < C.LIVES;
     if (life) this.lives++;
     this.emit('act', { act: this.act, life });
+    if (this.act < C.ACT_CHOICE) return;
+    // Two programmes you have seen least often in this run, never the one that just ended.
+    const seen = (w) => this.stats.twists.filter((x) => x === w).length;
+    const pool = TWISTS.filter((w) => w !== this.twist).map((w) => ({ w, n: seen(w) + this.random() * 0.9 })).sort((a, b) => a.n - b.n);
+    this.offer = [pool[0].w, pool[1].w];
+    this.emit('offer', { offer: this.offer });
+  }
+
+  choose(i) {
+    if (!this.offer) return;
+    const w = this.offer[i];
+    this.offer = null;
+    this.setTwist(w);
+  }
+
+  setTwist(w) {
+    const p = this.players[0];
+    this.twist = w;
+    this.stats.twists.push(w);
+    p.shield = C.SHIELD;
+    this.k = { ...this.k, FUSE: (POWDERS[this.powder].FUSE ?? C.FUSE) * (w === 'rush' ? C.RUSH_FUSE : 1) };
+    const blow = this.random() * TAU;
+    this.wind = w === 'wind' ? { x: Math.cos(blow) * C.WIND, y: Math.sin(blow) * C.WIND } : null;
+    this.holes = this.holes.filter((h) => !h.fixed);
+    const lanterns = w === 'lanterns' ? 5 : w === 'shells' ? 1 : C.LANTERNS;
+    this.lanterns.length = Math.min(this.lanterns.length, lanterns);
+    while (this.lanterns.length < lanterns) this.lanterns.push(this.placeLantern());
+    this.shells.length = Math.min(this.shells.length, w === 'shells' ? 3 : w === 'lanterns' ? 0 : 1);
+    if (w === 'hunt') { this.dragon = null; this.dragonBack = 0.8; }
+    if (w === 'shafts') {
+      const away = [p, ...this.shells.filter((s) => s.on)];
+      for (let n = 0; n < C.SHAFTS; n++) {
+        let best = null, bd = -1;
+        for (let k = 0; k < 24; k++) {
+          const x = 210 + this.random() * (C.W - 420), y = 190 + this.random() * (C.H - 380);
+          const d = Math.min(...away.map((o) => Math.hypot(o.x - x, o.y - y)));
+          if (d > bd) { bd = d; best = { x, y }; }
+        }
+        const h = { ...best, t: this.t, s: 900 + n, r: C.SHAFT_R, fixed: true };
+        away.push(h); this.holes.push(h);
+      }
+      this.bombs = this.bombs.filter((b) => !this.overHole(b.x, b.y));
+    }
+    this.emit('twist', { twist: w });
   }
 
   finish(reason) {
@@ -536,23 +597,43 @@ export class Game {
   }
 }
 
-// Names the shape of a trail. The points are in the order they were laid.
-export function classify(pts) {
-  if (pts.length < C.FIGURE_MIN) return 'spark';
+const DEG = Math.PI / 180;
+// How far each shape has to turn. Meant for a hand on a phone, not for a pair of compasses.
+const TURNS = { arc: 70, ring: 250, spiral: 400, eight: 150, wave: 170 };
+
+function turning(pts) {
   let left = 0, right = 0;
   for (let i = 2; i < pts.length; i++) {
     const a = Math.atan2(pts[i - 1].y - pts[i - 2].y, pts[i - 1].x - pts[i - 2].x);
     const b = Math.atan2(pts[i].y - pts[i - 1].y, pts[i].x - pts[i - 1].x);
-    const d = wrap(b - a);
+    const d = wrap(b - a) / DEG;
     if (d > 0) right += d; else left -= d;
   }
-  const net = Math.abs(right - left), all = right + left, deg = Math.PI / 180;
-  if (Math.min(left, right) > 190 * deg && crosses(pts)) return 'eight';
-  if (net > 450 * deg) return 'spiral';
-  if (net > 250 * deg) return 'ring';
-  if (all > 170 * deg && net < all * 0.62) return 'wave';
-  if (net > 70 * deg) return 'arc';
+  return { net: Math.abs(right - left), all: right + left, less: Math.min(left, right) };
+}
+
+// Names the shape of a trail. The points are in the order they were laid.
+export function classify(pts) {
+  if (pts.length < C.FIGURE_MIN) return 'spark';
+  const { net, all, less } = turning(pts);
+  if (less > TURNS.eight && crosses(pts)) return 'eight';
+  if (net > TURNS.spiral) return 'spiral';
+  if (net > TURNS.ring) return 'ring';
+  if (all > TURNS.wave && net < all * 0.62) return 'wave';
+  if (net > TURNS.arc) return 'arc';
   return 'line';
+}
+
+// How much of the wanted shape the end of this trail already has, from 0 to 1.
+export function progress(pts, figure) {
+  let best = 0;
+  for (let i = 0; i + 3 <= pts.length; i++) {
+    const { net, all, less } = turning(pts.slice(i));
+    const part = figure === 'eight' ? (Math.min(1, all / 2 / TURNS.eight) + Math.min(1, less / TURNS.eight)) / 2
+      : figure === 'wave' ? Math.min(1, all / TURNS.wave) * (net < all * 0.62 ? 1 : 0.6) : net / TURNS[figure];
+    best = Math.max(best, Math.min(part, (pts.length - i) / C.FIGURE_MIN));
+  }
+  return Math.min(1, best);
 }
 
 // Is the wanted shape somewhere in this trail? A ring stays a ring when a crooked tail hangs on it.

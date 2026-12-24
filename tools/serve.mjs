@@ -10,7 +10,7 @@ const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 
 createServer(async (req, res) => {
   const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-  const helper = { '/bots.mjs': '../tests/bots.mjs', '/freeze.js': './freeze.js' }[path];
+  const helper = { '/bots.mjs': '../tests/bots.mjs', '/freeze.js': './freeze.js', '/audit.js': './audit.js' }[path];
   if (helper) { // lets a bot or a frozen clock play the real page, see README
     const code = await readFile(new URL(helper, import.meta.url), 'utf8');
     res.writeHead(200, { 'Content-Type': types['.js'], 'Cache-Control': 'no-store' }).end(code.replace('../public/', '/powder-trail/'));

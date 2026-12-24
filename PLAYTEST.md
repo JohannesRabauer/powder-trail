@@ -51,6 +51,23 @@ The last hands-on stretch, act 3, turned up nothing serious: wait for the dragon
 
 - Never tried by a person or on a real phone; difficulty rests on bots and one careful player with time to think.
 - Sound was measured, not heard.
-- Spiral and figure eight are hard to lay before the first bombs go off.
 - The dragon and shells are explained by one line of text each.
-- From act 6 on only the pace rises.
+
+# Second round, same day: series look, late acts, shapes
+
+Played the same way, by touch, mouse and keys, plus bots.
+
+| Finding | Change |
+|---|---|
+| The runner looked like one more powder pot. | An upright figure with a face, a coat and a cream paper edge. It runs, cheers, gets scared next to a lit bomb and tumbles into holes. |
+| Explosions were thin lines. | Cut-paper flowers in four petal shapes and eight colour sets, so a trail goes up as a ribbon of colours. They open below bombs, rings and landing spot. |
+| Right after landing, the finale hid the holes. I ran into one. | Holes are drawn on top. Every flower frames its hole. |
+| An eight took a steady hand 10 of the 12 seconds before the bombs went off. | Bombs last 16 seconds while a spiral or eight is wanted, both need less turning, and the picture at the top fills up as you go. |
+| A wish shown as ready could be refused when a blast swallowed a bomb. | What is ready when you light it counts. |
+| From act 6 on only the pace rose. | From act 4 on you choose one of two programmes per act, six in all. |
+| No reason to come back on a given day. | Daily run: one roof for everyone, another first programme every day. |
+| Nine buttons on the start screen, own fonts and dark panels. | Shared menu order, cards, HUD and wording from `STYLE.md`. |
+
+**Bots:** a wobbly hand finishes the spiral in about 8 of 16 seconds and the eight in about 10.
+
+**Still weak:** no person and no real phone yet, and nobody has heard the sound. Programmes were balanced with bots, open shafts being the hardest. Goals and help need scrolling on phones.

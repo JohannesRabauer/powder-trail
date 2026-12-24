@@ -4,82 +4,110 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#14213b">
-  <title>Powder Trail: ride your own fireworks</title>
+  <title>Powder Trail: Ride your own explosions</title>
   <meta name="description" content="You drop a bomb with every beat. Light your own trail and let the blasts throw you across the roof. For one or two players.">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="series.css">
   <link rel="stylesheet" href="style.css">
   <script type="module" src="js/main.js"></script>
 </head>
-<body>
+<body class="gs">
   <canvas id="stage" role="img"></canvas>
 
   <div id="hud" hidden>
-    <div id="soloHud" class="cluster">
-      <div class="scorebox"><span class="cap" data-t="score"></span><strong id="score">0</strong></div>
-      <div class="applause"><span class="cap" data-t="applause"></span><div id="meter" role="meter" aria-valuemin="0" aria-valuemax="100"><i></i></div></div>
-      <div id="wish" role="img"><svg viewBox="0 0 40 40" aria-hidden="true"><path/></svg><span></span></div>
-      <div class="state"><div id="lives" role="img"></div><div id="acts" role="img"><span></span><b></b></div></div>
+    <div id="soloHud">
+      <div class="scorebox"><strong id="score" class="gs-score">0</strong><div id="lives" role="img"></div></div>
+      <div class="showbox">
+        <div class="applause"><span class="gs-label" data-t="applause"></span><div id="meter" role="meter" aria-valuemin="0" aria-valuemax="100"><i></i></div></div>
+        <div id="wish" role="img"><svg viewBox="0 0 40 40" aria-hidden="true"><path class="want"/><path class="have" pathLength="1"/></svg><span class="gs-label"></span></div>
+        <div id="acts" role="img"><span class="gs-label"></span><b></b></div>
+      </div>
     </div>
-    <div id="duelHud" class="cluster" role="img">
-      <span class="side hat"><b class="mark"></b><span id="pips0" class="pips"></span></span>
-      <span class="side parasol"><span id="pips1" class="pips"></span><b class="mark"></b></span>
+    <div id="duelHud" role="img">
+      <span class="side"><i class="mark"></i><span id="pips0" class="pips"></span></span>
+      <span class="side"><span id="pips1" class="pips"></span><i class="mark"></i></span>
     </div>
     <div class="tools">
-      <button id="pauseBtn" class="icon" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg></button>
+      <button class="gs-btn icon snd" type="button"></button>
+      <button id="pauseBtn" class="gs-btn icon" type="button"></button>
     </div>
   </div>
-  <p id="caption" class="caption" role="status"></p>
-  <p id="captionFar" class="caption far" aria-hidden="true"></p>
-
+  <p id="caption" class="gs-hint caption" role="status"></p>
+  <p id="captionFar" class="gs-hint caption far" aria-hidden="true"></p>
   <p id="toast" role="status"></p>
 
   <main id="screens">
-    <section id="home" class="screen">
-      <h1 id="logo" aria-label="Powder Trail"></h1>
-      <p class="tagline" data-t="tagline"></p>
-      <div class="actions">
-        <button id="soloBtn" class="main" type="button" data-t="solo"></button>
-        <button id="duelBtn" type="button" data-t="duel"></button>
-      </div>
-      <div id="powders" hidden><div id="powderRow" role="radiogroup" data-aria="powder"></div><p id="powderText"></p></div>
-      <p id="best"></p>
-      <div class="settings">
-        <div class="lang" role="group" data-aria="language">
+    <section id="home" class="gs-card screen">
+      <h1 class="gs-title"><span id="mark"></span>Powder Trail</h1>
+      <p class="gs-tag" data-t="tagline"></p>
+      <div id="powders" hidden><div id="powderRow" class="gs-row" role="radiogroup" data-aria="powder"></div><p id="powderText" class="gs-note"></p></div>
+      <button id="soloBtn" class="gs-btn main" type="button" data-t="play"></button>
+      <div class="gs-row"><button id="duelBtn" class="gs-btn" type="button" data-t="two"></button><button id="dailyBtn" class="gs-btn" type="button" data-t="daily"></button></div>
+      <div class="gs-row"><button id="goalsBtn" class="gs-btn" type="button" data-t="goals"></button><button id="helpBtn" class="gs-btn" type="button" data-t="help"></button></div>
+      <p id="best" class="gs-note"></p>
+      <div class="gs-foot">
+        <div class="gs-lang" role="group" data-aria="language">
           <button type="button" data-lang="de" lang="de" aria-label="Deutsch">DE</button>
           <button type="button" data-lang="en" lang="en" aria-label="English">EN</button>
         </div>
-        <button id="homeSound" class="icon" type="button"></button>
+        <button class="gs-btn icon snd" type="button"></button>
+        <button id="moreBtn" class="gs-btn" type="button" data-t="more"></button>
       </div>
     </section>
 
-    <section id="duelIntro" class="screen card" hidden>
-      <h2 data-t="duelTitle"></h2>
+    <section id="goalsScreen" class="gs-card screen" hidden>
+      <h2 class="gs-title" data-t="goals"></h2>
+      <p id="goalCount" class="gs-note"></p>
+      <ul id="allGoals" class="gs-goals"></ul>
+      <button class="gs-btn main toMenu" type="button" data-t="menu"></button>
+    </section>
+
+    <section id="helpScreen" class="gs-card screen" hidden>
+      <h2 class="gs-title" data-t="help"></h2>
+      <ol id="helpList"></ol>
+      <p id="helpKeys" class="gs-note"></p>
+      <button class="gs-btn main toMenu" type="button" data-t="menu"></button>
+    </section>
+
+    <section id="duelIntro" class="gs-card screen" hidden>
+      <h2 class="gs-title" data-t="two"></h2>
       <p data-t="duelRules"></p>
-      <dl class="keys">
-        <div><dt class="hat"><b class="mark"></b><span data-t="hat"></span></dt><dd id="howHat"></dd></div>
-        <div><dt class="parasol"><b class="mark"></b><span data-t="parasol"></span></dt><dd id="howParasol"></dd></div>
+      <dl class="who">
+        <div><dt><i class="mark"></i><span data-t="player1"></span></dt><dd id="how0"></dd></div>
+        <div><dt><i class="mark"></i><span data-t="player2"></span></dt><dd id="how1"></dd></div>
       </dl>
-      <p id="touchNote" data-t="duelTouch"></p>
-      <div class="actions"><button id="duelStart" class="main" type="button" data-t="duelStart"></button><button class="toMenu" type="button" data-t="menu"></button></div>
+      <p id="touchNote" class="gs-note" data-t="duelTouch"></p>
+      <button id="duelStart" class="gs-btn main" type="button" data-t="play"></button>
+      <button class="gs-btn toMenu" type="button" data-t="menu"></button>
     </section>
 
-    <section id="pauseScreen" class="screen card" hidden>
-      <h2 data-t="paused"></h2>
-      <button id="hudSound" class="icon" type="button"></button>
-      <div class="actions"><button id="resumeBtn" class="main" type="button" data-t="resume"></button><button id="restartBtn" type="button" data-t="restart"></button><button class="toMenu" type="button" data-t="menu"></button></div>
+    <section id="pauseScreen" class="gs-card screen" hidden>
+      <h2 class="gs-title" data-t="pause"></h2>
+      <p id="programme" class="gs-tag"></p>
+      <button id="resumeBtn" class="gs-btn main" type="button" data-t="resume"></button>
+      <div class="gs-row"><button id="restartBtn" class="gs-btn" type="button" data-t="again"></button><button class="gs-btn toMenu" type="button" data-t="menu"></button></div>
     </section>
 
-    <section id="result" class="screen card" hidden>
+    <section id="offerScreen" class="gs-card screen" hidden tabindex="-1">
+      <h2 class="gs-title" id="offerTitle"></h2>
+      <p class="gs-tag" data-t="offerText"></p>
+      <div id="picks"></div>
+    </section>
+
+    <section id="result" class="gs-card screen" hidden>
       <div class="sum">
-        <h2 id="overTitle"></h2>
-        <p id="overWhy"></p>
-        <p id="final"></p>
-        <p id="finalBest"></p>
+        <p id="overWhat" class="gs-tag"></p>
+        <p id="final" class="gs-result"></p>
+        <p id="isNew" class="gs-new" data-t="newBest"></p>
+        <p id="finalBest" class="gs-note"></p>
         <p id="near"></p>
       </div>
-      <figure id="printBox"><canvas id="print" role="img"></canvas><figcaption id="printText"></figcaption></figure>
-      <div id="goals"><h3 data-t="goals"></h3><ul id="goalList"></ul><p id="powderNext"></p></div>
-      <div class="actions"><button id="againBtn" class="main" type="button"></button><button id="copyBtn" type="button" data-t="copy"></button><button class="toMenu" type="button" data-t="menu"></button></div>
+      <div id="show">
+        <figure id="printBox"><canvas id="print" role="img"></canvas><figcaption id="printText" class="gs-note"></figcaption></figure>
+        <ul id="goalList" class="gs-goals"></ul><p id="powderNext" class="gs-note"></p>
+      </div>
+      <button id="againBtn" class="gs-btn main" type="button"></button>
+      <div class="gs-row"><button class="gs-btn toMenu" type="button" data-t="menu"></button><button id="copyBtn" class="gs-btn" type="button" data-t="copy"></button></div>
     </section>
   </main>
   <noscript>Powder Trail needs JavaScript. / Powder Trail braucht JavaScript.</noscript>
