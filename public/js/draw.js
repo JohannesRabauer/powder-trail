@@ -14,12 +14,12 @@ const FIGURE_INK = {
 // One firework flower, different for each figure.
 function flower(ctx, x, y, r, figure, open, seed) {
   const inks = FIGURE_INK[figure], n = { spark: 6, line: 8, arc: 9, wave: 10, ring: 12, spiral: 12, eight: 10 }[figure];
-  const r0 = r * Math.max(0.12, open * 0.75 - 0.25), r1 = r * open;
+  const r0 = r * Math.max(0.1, open * 0.5 - 0.22), r1 = r * open;
   ctx.lineCap = 'round';
   for (let i = 0; i < n; i++) {
     const a = (i / n) * TAU + seed;
     ctx.strokeStyle = ctx.fillStyle = inks[i % inks.length];
-    ctx.lineWidth = r * 0.075;
+    ctx.lineWidth = r * 0.09;
     const c = Math.cos(a), s = Math.sin(a);
     if (figure === 'ring' || figure === 'eight') {
       ctx.beginPath(); ctx.arc(x + c * r1, y + s * r1, r * (i % 2 ? 0.07 : 0.11), 0, TAU); ctx.fill();
@@ -31,6 +31,7 @@ function flower(ctx, x, y, r, figure, open, seed) {
     } else {
       ctx.beginPath(); ctx.moveTo(x + c * r0, y + s * r0); ctx.lineTo(x + c * r1, y + s * r1); ctx.stroke();
     }
+    if (figure !== 'ring' && i % 2 === 0) { ctx.beginPath(); ctx.arc(x + c * r1 * 1.16, y + s * r1 * 1.16, r * 0.06, 0, TAU); ctx.fill(); }
   }
 }
 
@@ -49,7 +50,7 @@ export function drawPrint(canvas, trail, figure) {
   for (const p of trail) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
   const pad = 26, s = Math.min((w - pad * 2) / Math.max(200, x1 - x0), (h - pad * 2) / Math.max(200, y1 - y0));
   const at = (p) => [w / 2 + (p.x - (x0 + x1) / 2) * s, h / 2 + (p.y - (y0 + y1) / 2) * s];
-  trail.forEach((p, i) => flower(ctx, ...at(p), Math.max(11, Math.min(28, 100 * s)), figure, 1, i));
+  trail.forEach((p, i) => flower(ctx, ...at(p), Math.max(15, Math.min(34, 150 * s)), figure, 1, i));
 }
 
 export class View {
@@ -63,6 +64,7 @@ export class View {
 
   reset() {
     this.fx = []; this.shows = []; this.labels = []; this.shake = 0; this.time = 0;
+    this.trail = []; this.ready = ''; this.tail = []; this.zoom = 1; this.anchor = null;
     if (this.s) this.paintFloor();
   }
 
@@ -76,9 +78,29 @@ export class View {
     this.s = Math.min(area.w / rw, area.h / rh);
     this.ox = area.x + (area.w - rw * this.s) / 2;
     this.oy = area.y + (area.h - rh * this.s) / 2;
+    this.base = { s: this.s, ox: this.ox, oy: this.oy, rw: rw * this.s, rh: rh * this.s };
+    this.zoom = 1;
     this.up = this.tall ? [1, 0] : [0, -1]; // screen "up" in roof coordinates
     this.paintFloor();
     this.paintTown();
+  }
+
+  // While you ride, the picture leans in towards you.
+  camera(g, dt) {
+    const p = g.players[0], b = this.base, riding = g.mode === 'solo' && p.alive && p.air && p.flight > 1 && !this.reduced;
+    const goal = riding ? 1.06 + Math.min(0.2, p.flight * 0.022) : 1;
+    this.zoom += (goal - this.zoom) * (1 - Math.exp(-dt * (riding ? 3.5 : 5)));
+    if (Math.abs(this.zoom - 1) < 0.001) this.zoom = 1;
+    Object.assign(this, { s: b.s, ox: b.ox, oy: b.oy });
+    const at = this.toScreen(p.x, p.y);
+    this.anchor = this.anchor && this.zoom > 1 ? this.anchor.map((v, i) => v + (at[i] - v) * (1 - Math.exp(-dt * 6))) : at;
+    const [ax, ay] = this.anchor, k = this.zoom;
+    this.s = b.s * k; this.ox = ax - (ax - b.ox) * k; this.oy = ay - (ay - b.oy) * k;
+    if (k === 1) return;
+    // never lose the runner over the edge of the picture
+    const [x, y] = this.toScreen(p.x, p.y), high = y - p.z * this.lift(p) * this.s, m = 34 * this.s;
+    this.oy += Math.max(0, b.oy + m - high) - Math.max(0, y - (b.oy + b.rh - m));
+    this.ox += Math.max(0, b.ox + m - x) - Math.max(0, x - (b.ox + b.rw - m));
   }
 
   matrix(ctx, k = 1, ox = this.ox, oy = this.oy) {
@@ -93,7 +115,7 @@ export class View {
   heading(dx, dy) { return this.tall ? Math.atan2(dx, -dy) : Math.atan2(dy, dx); }
 
   paintFloor() {
-    const k = this.s * this.dpr, f = this.floor;
+    const k = this.base.s * this.dpr, f = this.floor;
     f.width = Math.ceil(C.W * k); f.height = Math.ceil(C.H * k);
     const c = f.getContext('2d'), r = rng(9);
     c.scale(k, k);
@@ -134,9 +156,14 @@ export class View {
 
   onEvent(e) {
     const t = this.time;
-    if (e.type === 'blast') { this.fx.push({ k: 'blast', x: e.x, y: e.y, t, d: 0.55, n: e.n }); if (e.pay) this.label(e.x, e.y, `+${e.pay}`, INK.paper, 15); this.shake = Math.min(7, this.shake + 3.5); }
+    if (e.type === 'blast') { this.fx.push({ k: 'blast', x: e.x, y: e.y, t, d: e.big ? 0.9 : 0.55, n: e.n, big: e.big }); if (e.pay > 10) this.label(e.x, e.y, `+${e.pay}`, INK.paper, 15); this.shake = Math.min(e.big ? 14 : 7, this.shake + (e.big ? 12 : 3)); }
     else if (e.type === 'land') this.fx.push({ k: 'puff', x: e.x, y: e.y, t, d: 0.35 });
     else if (e.type === 'swallow') this.fx.push({ k: 'puff', x: e.x, y: e.y, t, d: 0.3 });
+    else if (e.type === 'eat') this.fx.push({ k: 'puff', x: e.x, y: e.y, t, d: 0.4 });
+    else if (e.type === 'shell') this.fx.push({ k: 'puff', x: e.x, y: e.y, t, d: 0.6 });
+    else if (e.type === 'burst') { this.fx.push({ k: 'burst', x: e.x, y: e.y, t, d: 1.1, path: e.path }); this.label(e.x, e.y, `+${e.pay}`, INK.ochre, 24); this.shake = 12; }
+    else if (e.type === 'act') for (let i = 0; i < 9; i++) this.fx.push({ k: 'gala', x: 80 + ((i * 487) % (C.W - 160)), y: i % 2 ? 70 + (i * 23) % 90 : C.H - 70 - (i * 31) % 90, t: t + i * 0.13, d: 1.1, figure: ['ring', 'spiral', 'arc', 'eight'][i % 4] });
+    else if (e.type === 'launch' && e.big) this.fx.push({ k: 'puff', x: e.x, y: e.y, t, d: 0.5 });
     else if (e.type === 'die') this.fx.push({ k: 'die', x: e.x, y: e.y, t, d: 1.1, cause: e.cause });
     else if (e.type === 'lantern') { this.fx.push({ k: 'lantern', x: e.x, y: e.y, t, d: 0.7 }); this.label(e.x, e.y, `+${e.pay}`, INK.ochre, 19); }
     else if (e.type === 'bank' && e.trail.length > 1) {
@@ -156,8 +183,12 @@ export class View {
     ctx.drawImage(this.town, 0, 0);
     this.shake *= Math.exp(-dt * 11);
     const q = this.reduced ? 0 : this.shake;
+    this.camera(g, dt);
     this.matrix(ctx, dpr, this.ox + Math.sin(now * 71) * q * 0.6, this.oy + Math.cos(now * 83) * q * 0.6);
 
+    const b = this.base;
+    ctx.save();
+    if (this.zoom > 1) { ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.beginPath(); ctx.rect(b.ox - 5, b.oy - 5, b.rw + 10, b.rh + 10); ctx.restore(); ctx.clip(); }
     ctx.fillStyle = INK.key; ctx.fillRect(-9, -9, C.W + 18, C.H + 18);
     ctx.drawImage(this.floor, 0, 0, C.W, C.H);
     this.shows = this.shows.filter((s) => now - s.t < s.d);
@@ -165,15 +196,20 @@ export class View {
     this.labels = this.labels.filter((l) => now - l.t < 0.9);
 
     for (const h of g.holes) this.hole(ctx, h, g.holeR(h));
-    for (const s of this.shows) this.show(ctx, s, now);
     this.net(ctx, now);
+    this.fuseLine(ctx, g, now);
 
     const targets = g.players.map((p, i) => (p.alive && !g.over ? g.target(i) : null));
     for (const b of g.bombs) this.zone(ctx, b, targets.includes(b), g, now);
     for (const p of g.players) if (p.alive && !g.over) this.aim(ctx, g, p, targets[p.i]);
+    for (const s of g.shells) if (s.on) this.shell(ctx, s, now);
     for (const b of g.bombs) this.bomb(ctx, b, g, now);
+    if (g.dragon) this.dragonBody(ctx, g.dragon, now);
     for (const l of g.lanterns) if (l.on) this.lantern(ctx, l, now);
     for (const f of this.fx) this.effect(ctx, f, now);
+    for (const s of this.shows) this.show(ctx, s, now);
+    ctx.restore();
+    this.streak(ctx, g, dt);
     for (const p of g.players) if (p.alive) this.player(ctx, p, alpha, now, g);
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -182,19 +218,95 @@ export class View {
       const k = (now - l.t) / 0.9, [x, y] = this.toScreen(l.x, l.y);
       this.text(l.text, x, y - 14 - (this.reduced ? 0 : k * 18), l.size, l.ink, 1 - k * k);
     }
+    if (g.dragon?.eaten) { const [x, y] = this.toScreen(g.dragon.x, g.dragon.y); this.text(String(g.dragon.eaten), x, y - 40 * this.s, 16, INK.paper, 1); } // bombs in its belly
     for (const p of g.players) if (p.alive && p.air && p.flight > 1) {
+      const [sx, sy] = this.toScreen(p.x, p.y), big = 22 + Math.min(16, p.flight * 1.6);
+      const x = Math.max(46, Math.min(this.w - 46, sx)), y = Math.max(b.oy + 26, sy - 18 - 34 * this.s - p.z * this.lift(p) * this.s);
+      if (g.mode === 'solo') this.text(`+${g.chain.pot}`, x, y + big * 0.8, 15, INK.paper, 1);
+      this.text(`×${p.flight}`, x, y, big, INK.ochre, 1);
+    } else if (p.i === 0 && p.alive && this.ready) {
       const [x, y] = this.toScreen(p.x, p.y);
-      this.text(`×${p.flight}`, x, y - 14 - 32 * this.s - p.z * 58 * this.s, 17 + Math.min(12, p.flight), INK.ochre, 1);
+      this.text(this.ready, x, Math.max(b.oy + 20, y - 46 * this.s - 12), 17, INK.ochre, 1);
     }
   }
 
+  // Labels stay clear of the HUD strip above the roof.
   text(str, x, y, size, ink, alpha) {
     const { ctx } = this;
     ctx.globalAlpha = alpha;
     ctx.font = `800 ${size}px Rockwell, "Roboto Slab", Georgia, serif`;
     ctx.lineWidth = 4; ctx.strokeStyle = INK.key; ctx.fillStyle = ink;
+    const half = ctx.measureText(str).width / 2 + 6; x = Math.max(half, Math.min(this.w - half, x));
     ctx.strokeText(str, x, y); ctx.fillText(str, x, y);
     ctx.globalAlpha = 1;
+  }
+
+  // How far the runner is drawn above the roof. Long rides go higher.
+  lift(p) { return 48 + Math.min(p.flight, 10) * 7; }
+
+  // The powder line: this is what one tap sets off.
+  fuseLine(ctx, g, now) {
+    const t = this.trail;
+    if (t.length < 2 || g.over || g.burning()) return;
+    ctx.strokeStyle = this.ready || g.opening ? INK.ochre : INK.paper; ctx.lineWidth = this.ready || g.opening ? 8 : 4;
+    ctx.globalAlpha = this.ready || g.opening ? 0.95 : 0.45; ctx.lineCap = 'round';
+    ctx.setLineDash([1, 14]); ctx.lineDashOffset = this.reduced ? 0 : (g.opening ? -now * 60 : 0);
+    ctx.beginPath();
+    t.forEach((p, i) => { const q = t[i - 1]; ctx[q && Math.hypot(q.x - p.x, q.y - p.y) < g.k.RING ? 'lineTo' : 'moveTo'](p.x, p.y); });
+    ctx.stroke(); ctx.setLineDash([]); ctx.lineDashOffset = 0; ctx.globalAlpha = 1;
+  }
+
+  // Sparks that hang in the air behind a flying runner.
+  streak(ctx, g, dt) {
+    const [ux, uy] = this.up;
+    for (const p of g.players) if (p.alive && p.air && dt > 0) { const h = p.z * this.lift(p); this.tail.push({ x: p.x + ux * h, y: p.y + uy * h, i: p.i, f: p.flight, life: 1 }); }
+    for (const q of this.tail) q.life -= dt * (q.f > 4 ? 1.5 : 2.4);
+    this.tail = this.tail.filter((q) => q.life > 0);
+    ctx.lineCap = 'round';
+    for (let i = 1; i < this.tail.length; i++) {
+      const a = this.tail[i - 1], b = this.tail[i];
+      if (a.i !== b.i || Math.hypot(a.x - b.x, a.y - b.y) > 60) continue;
+      ctx.globalAlpha = b.life * 0.85; ctx.strokeStyle = b.f > 7 ? (i % 6 < 3 ? INK.red : INK.ochre) : b.f > 2 ? INK.ochre : INK.paper;
+      ctx.lineWidth = (5 + Math.min(b.f, 10) * 1.7) * b.life;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // A festival shell as big as a barrel. Its core and ring are always in sight.
+  shell(ctx, s, now) {
+    const lit = s.fuse >= 0;
+    ctx.globalAlpha = lit ? 0.18 : 0.07; ctx.fillStyle = INK.ochre; ctx.beginPath(); ctx.arc(s.x, s.y, C.SHELL_RING, 0, TAU); ctx.fill();
+    ctx.globalAlpha = lit ? 1 : 0.55; ctx.strokeStyle = INK.ochre; ctx.lineWidth = lit ? 6 : 3.5;
+    ctx.setLineDash([26, 16]); ctx.beginPath(); ctx.arc(s.x, s.y, C.SHELL_RING, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+    ctx.save(); ctx.beginPath(); ctx.arc(s.x, s.y, C.SHELL_CORE, 0, TAU);
+    ctx.globalAlpha = lit ? 0.85 : 0.4; ctx.fillStyle = INK.red; ctx.fill(); ctx.clip();
+    ctx.globalAlpha = 0.6; ctx.strokeStyle = INK.key; ctx.lineWidth = 4; ctx.beginPath();
+    for (let o = -150; o < 150; o += 18) { ctx.moveTo(s.x + o - 78, s.y + 78); ctx.lineTo(s.x + o + 78, s.y - 78); } ctx.stroke(); ctx.restore();
+    ctx.globalAlpha = 1; ctx.strokeStyle = INK.red; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(s.x, s.y, C.SHELL_CORE, 0, TAU); ctx.stroke();
+    const r = lit && !this.reduced ? 36 + Math.sin(now * 40) * 3 : 36;
+    ctx.fillStyle = INK.ochre; ctx.strokeStyle = INK.key; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(s.x, s.y, r, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.lineWidth = 3.5; ctx.beginPath(); ctx.ellipse(s.x, s.y, r, r * 0.38, 0.5, 0, TAU); ctx.ellipse(s.x, s.y, r * 0.38, r, 0.5, 0, TAU); ctx.stroke();
+    ctx.fillStyle = INK.red; ctx.beginPath(); ctx.arc(s.x, s.y, 11, 0, TAU); ctx.fill(); ctx.stroke();
+  }
+
+  dragonBody(ctx, d, now) {
+    ctx.lineWidth = 3; ctx.strokeStyle = INK.key;
+    for (let i = d.path.length - 1; i > 0; i--) {
+      const p = d.path[i], r = 9 + 15 * (1 - i / d.path.length), full = i % 3 === 0 && i / 3 <= d.eaten;
+      ctx.fillStyle = full ? INK.ochre : i % 2 ? INK.pine : INK.paper;
+      ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, TAU); ctx.fill(); ctx.stroke();
+    }
+    ctx.save(); ctx.translate(d.x, d.y); ctx.rotate(d.a);
+    ctx.strokeStyle = INK.ochre; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.beginPath(); // whiskers
+    const w = this.reduced ? 0 : Math.sin(now * 8) * 6;
+    for (const k of [-1, 1]) { ctx.moveTo(26, k * 12); ctx.quadraticCurveTo(48, k * 22, 40, k * 40 + w); } ctx.stroke();
+    ctx.fillStyle = INK.red; ctx.strokeStyle = INK.key; ctx.lineWidth = 4;
+    for (const k of [-1, 1]) { ctx.beginPath(); ctx.moveTo(-8, k * 18); ctx.lineTo(-34, k * 36); ctx.lineTo(-22, k * 12); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+    ctx.beginPath(); ctx.ellipse(0, 0, 34, 27, 0, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = INK.paper; ctx.beginPath(); ctx.moveTo(34, 0); ctx.lineTo(12, -13); ctx.lineTo(12, 13); ctx.closePath(); ctx.fill(); ctx.stroke();
+    for (const k of [-1, 1]) { ctx.fillStyle = INK.paper; ctx.beginPath(); ctx.arc(2, k * 14, 7, 0, TAU); ctx.fill(); ctx.stroke(); ctx.fillStyle = INK.key; ctx.beginPath(); ctx.arc(4, k * 14, 2.6, 0, TAU); ctx.fill(); }
+    ctx.restore();
   }
 
   // Paper lamps along the net at the roof's edge.
@@ -222,32 +334,32 @@ export class View {
 
   // Core and ring of a bomb. Bold for the one a tap would light, and for burning ones.
   zone(ctx, b, target, g, now) {
-    const lit = b.fuse >= 0;
+    const lit = b.fuse >= 0, CORE = g.k.CORE, RING = g.k.RING, mid = (CORE + RING) / 2;
     ctx.lineWidth = 1.5; ctx.strokeStyle = INK.paper;
     if (!lit && !target) {
-      ctx.globalAlpha = 0.22; ctx.beginPath(); ctx.arc(b.x, b.y, C.CORE, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1;
+      ctx.globalAlpha = 0.22; ctx.beginPath(); ctx.arc(b.x, b.y, CORE, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1;
       return;
     }
     // ring: dashed, with arrow heads pointing outwards
     ctx.globalAlpha = lit ? 0.16 : 0.09; ctx.fillStyle = INK.paper;
-    ctx.beginPath(); ctx.arc(b.x, b.y, C.RING, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(b.x, b.y, RING, 0, TAU); ctx.fill();
     ctx.globalAlpha = lit ? 0.95 : 0.7; ctx.lineWidth = lit ? 4 : 3;
-    ctx.setLineDash([15, 11]); ctx.beginPath(); ctx.arc(b.x, b.y, C.RING, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+    ctx.setLineDash([15, 11]); ctx.beginPath(); ctx.arc(b.x, b.y, RING, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
     ctx.beginPath();
     for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * TAU, c = Math.cos(a), s = Math.sin(a), r = 116;
+      const a = (i / 8) * TAU, c = Math.cos(a), s = Math.sin(a), r = mid;
       ctx.moveTo(b.x + c * r - s * 9, b.y + s * r + c * 9); ctx.lineTo(b.x + c * (r + 11), b.y + s * (r + 11)); ctx.lineTo(b.x + c * r + s * 9, b.y + s * r - c * 9);
     }
     ctx.stroke();
     // core: solid red, hatched
     ctx.save();
-    ctx.beginPath(); ctx.arc(b.x, b.y, C.CORE, 0, TAU);
+    ctx.beginPath(); ctx.arc(b.x, b.y, CORE, 0, TAU);
     ctx.globalAlpha = lit ? 0.85 : 0.5; ctx.fillStyle = INK.red; ctx.fill();
     ctx.clip(); ctx.globalAlpha = 0.75; ctx.strokeStyle = INK.key; ctx.lineWidth = 4;
-    ctx.beginPath(); for (let o = -120; o < 120; o += 18) { ctx.moveTo(b.x + o - 62, b.y + 62); ctx.lineTo(b.x + o + 62, b.y - 62); } ctx.stroke();
+    ctx.beginPath(); for (let o = -2 * CORE; o < 2 * CORE; o += 18) { ctx.moveTo(b.x + o - CORE, b.y + CORE); ctx.lineTo(b.x + o + CORE, b.y - CORE); } ctx.stroke();
     ctx.restore();
     ctx.globalAlpha = 1; ctx.strokeStyle = INK.red; ctx.lineWidth = 5;
-    ctx.beginPath(); ctx.arc(b.x, b.y, C.CORE, 0, TAU); ctx.stroke();
+    ctx.beginPath(); ctx.arc(b.x, b.y, CORE, 0, TAU); ctx.stroke();
   }
 
   bomb(ctx, b, g, now) {
@@ -270,17 +382,17 @@ export class View {
 
   // Where would this throw me? Where do I land?
   aim(ctx, g, p, b) {
+    const k = g.k;
     let x = p.x, y = p.y, a, far;
     if (p.air) {
-      const G = 8 / C.FLY_TIME ** 2;
-      far = C.FLY_SPEED * ((p.vz + Math.sqrt(p.vz * p.vz + 2 * G * p.z)) / G);
+      far = Math.hypot(p.vx, p.vy) * ((p.vz + Math.sqrt(p.vz * p.vz + 2 * g.G * p.z)) / g.G);
       a = Math.atan2(p.vy, p.vx);
     } else {
-      if (!b) return;
-      x += Math.cos(p.a) * C.SPEED * C.FUSE; y += Math.sin(p.a) * C.SPEED * C.FUSE;
+      if (!b || g.opening) return;
+      x += Math.cos(p.a) * k.SPEED * k.FUSE; y += Math.sin(p.a) * k.SPEED * k.FUSE;
       const d = Math.hypot(x - b.x, y - b.y);
-      if (d > C.RING || d < C.CORE) return;
-      a = Math.atan2(y - b.y, x - b.x); far = C.FLY_SPEED * C.FLY_TIME;
+      if (d > k.RING || (d < k.CORE && p.shield <= 0)) return;
+      a = p.shield > 0 ? p.a : Math.atan2(y - b.y, x - b.x); far = k.FLY_SPEED * k.FLY_TIME;
     }
     const fold = (v, m) => (v < C.EDGE ? 2 * C.EDGE - v : v > m - C.EDGE ? 2 * (m - C.EDGE) - v : v);
     const ex = fold(x + Math.cos(a) * far, C.W), ey = fold(y + Math.sin(a) * far, C.H), bad = g.overHole(ex, ey);
@@ -306,9 +418,9 @@ export class View {
 
   player(ctx, p, alpha, now, g) {
     const x = p.px + (p.x - p.px) * alpha, y = p.py + (p.y - p.py) * alpha, z = p.z, [ux, uy] = this.up;
-    ctx.globalAlpha = 0.4; ctx.fillStyle = INK.key; ctx.beginPath(); ctx.arc(x, y, 24 - z * 4, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
-    ctx.save(); ctx.translate(x + ux * z * 44, y + uy * z * 44); ctx.rotate(p.a);
-    const k = 1 + z * 0.35; ctx.scale(k, k);
+    ctx.globalAlpha = 0.4; ctx.fillStyle = INK.key; ctx.beginPath(); ctx.arc(x, y, Math.max(12, 24 - z * 5), 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+    ctx.save(); ctx.translate(x + ux * z * this.lift(p), y + uy * z * this.lift(p)); ctx.rotate(p.air && p.flight > 3 && !this.reduced ? p.a + Math.sin(now * 14) * 0.35 : p.a);
+    const k = 1 + z * (0.4 + Math.min(p.flight, 10) * 0.035); ctx.scale(k, k);
     if (p.shield > 0) { ctx.strokeStyle = INK.paper; ctx.lineWidth = 3; ctx.setLineDash([8, 8]); ctx.beginPath(); ctx.arc(0, 0, 38, 0, TAU); ctx.stroke(); ctx.setLineDash([]); }
     // feet or flying arms
     const st = p.air ? 0 : Math.sin(g.t * 17) * 10;
@@ -332,15 +444,24 @@ export class View {
   effect(ctx, f, now) {
     const k = (now - f.t) / f.d;
     if (f.k === 'blast') {
+      const core = f.big ? C.SHELL_CORE * 1.5 : C.CORE, ring = f.big ? C.SHELL_RING * 1.15 : C.RING;
       ctx.globalAlpha = (1 - k) * 0.9;
-      if (k < 0.35) { ctx.fillStyle = INK.ochre; ctx.beginPath(); ctx.arc(f.x, f.y, C.CORE * (0.6 + k), 0, TAU); ctx.fill(); }
+      if (f.big) flower(ctx, f.x, f.y, ring, 'spiral', 0.3 + 0.7 * (1 - (1 - k) ** 3), 0.3);
+      if (k < 0.35) { ctx.fillStyle = INK.ochre; ctx.beginPath(); ctx.arc(f.x, f.y, core * (0.6 + k), 0, TAU); ctx.fill(); }
       const o = 1 - (1 - k) ** 3;
       ctx.lineCap = 'round'; ctx.lineWidth = 6;
       for (let i = 0; i < 16; i++) {
-        const a = (i / 16) * TAU + f.n, r1 = C.RING * o * (i % 2 ? 1 : 0.8), r0 = r1 * (0.55 + 0.4 * k);
+        const a = (i / 16) * TAU + f.n, r1 = ring * o * (i % 2 ? 1 : 0.8), r0 = r1 * (0.55 + 0.4 * k);
         ctx.strokeStyle = i % 2 ? INK.paper : INK.red;
         ctx.beginPath(); ctx.moveTo(f.x + Math.cos(a) * r0, f.y + Math.sin(a) * r0); ctx.lineTo(f.x + Math.cos(a) * r1, f.y + Math.sin(a) * r1); ctx.stroke();
       }
+    } else if (f.k === 'gala') {
+      if (k < 0) return;
+      ctx.globalAlpha = Math.min(1, 2 - 2 * k); flower(ctx, f.x, f.y, 95, f.figure, 0.2 + 0.8 * (1 - (1 - k) ** 3), 0);
+    } else if (f.k === 'burst') {
+      ctx.globalAlpha = Math.min(1, 2 - 2 * k);
+      flower(ctx, f.x, f.y, 170, 'eight', 0.25 + 0.75 * (1 - (1 - k) ** 3), 0);
+      f.path.forEach((p, i) => { if (i % 2 === 0) flower(ctx, p.x, p.y, 48, 'ring', 0.3 + 0.7 * (1 - (1 - k) ** 2), i); });
     } else if (f.k === 'puff') {
       ctx.globalAlpha = 0.6 * (1 - k); ctx.strokeStyle = INK.paper; ctx.lineWidth = 4;
       ctx.beginPath(); ctx.arc(f.x, f.y, 18 + 26 * k, 0, TAU); ctx.stroke();
@@ -359,10 +480,12 @@ export class View {
 
   // The trail you laid goes up as a firework in exactly that shape.
   show(ctx, s, now) {
-    const k = (now - s.t) / s.d, open = this.reduced ? 1 : 1 - (1 - Math.min(1, k * 2.2)) ** 3;
-    const grow = 1 + (this.reduced ? 0 : 0.16 * open), fall = this.reduced ? 0 : -50 * k * k;
-    ctx.globalAlpha = 0.75 * Math.min(1, (1 - k) * 1.8);
-    s.trail.forEach((p, i) => flower(ctx, s.x + (p.x - s.x) * grow + this.up[0] * fall, s.y + (p.y - s.y) * grow + this.up[1] * fall, 74, s.figure, 0.2 + 0.8 * open, i));
+    const k = (now - s.t) / s.d, n = s.trail.length;
+    // one after the other along the trail, all open after a second
+    const open = (i) => (this.reduced ? 1 : 1 - (1 - Math.max(0, Math.min(1, k * 3.4 - (i / n) * 1.2))) ** 3);
+    const grow = 1 + (this.reduced ? 0 : 0.14 * k), fall = this.reduced ? 0 : -50 * k * k;
+    ctx.globalAlpha = 0.95 * Math.min(1, (1 - k) * 2.2);
+    s.trail.forEach((p, i) => open(i) > 0 && flower(ctx, s.x + (p.x - s.x) * grow + this.up[0] * fall, s.y + (p.y - s.y) * grow + this.up[1] * fall, 84, s.figure, 0.15 + 0.85 * open(i), i));
     ctx.globalAlpha = 1;
   }
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Game, C, classify, holeRadius } from '../public/js/rules.js';
+import { Game, C, POWDERS, WISHES, classify, shows, holeRadius } from '../public/js/rules.js';
 
 const run = (g, secs, input = [{}]) => { for (let i = 0; i < Math.round(secs / C.DT); i++) g.step(input); };
 const bomb = (g, x, y, extra = {}) => { const b = { id: g.nextId++, owner: 0, born: g.t, fuse: -1, x, y, ...extra }; g.bombs.push(b); return b; };
@@ -26,7 +26,7 @@ test('one tap lights the nearest bomb and the chain runs along the trail', () =>
   run(g, C.FUSE * 6 + 0.1);
   assert.equal(g.bombs.length, 0);
   assert.equal(g.stats.bestChain, 6);
-  assert.equal(g.stats.bestPot, (10 + 20 + 30 + 40 + 50 + 60) * C.FRESH);
+  assert.equal(g.stats.bestPot, 6 * 10); // nobody rode it
 });
 
 test('the core kills', () => {
@@ -82,7 +82,7 @@ test('blast after blast without landing raises the flight multiplier', () => {
   run(g, 1.2);
   assert.ok(g.players[0].air);
   assert.equal(g.players[0].flight, 5);
-  assert.equal(g.chain.pot, 10 * 1 + 20 * 2 + 30 * 3 + 40 * 4 + 50 * 5);
+  assert.equal(g.chain.pot, 10 + 20 * 2 + 30 * 3 + 40 * 4 + 50 * 5);
 });
 
 test('the pot is lost when you fall', () => {
@@ -112,12 +112,86 @@ test('a trail lights itself in the end but then pays little', () => {
   assert.equal(g.score, Math.round(10 * C.SELF_LIT));
 });
 
-test('the same shape twice pays half, a new one more', () => {
+const ring = Array.from({ length: 14 }, (_, i) => ({ x: 640 + Math.cos(i / 13 * 6.2) * 250, y: 400 + Math.sin(i / 13 * 6.2) * 250, id: i }));
+const ride = (g, trail, extra = {}) => { g.chain = { count: trail.length, pot: 1000, best: 5, own: true, gift: false, trail, ...extra }; const s = g.score; g.bank(); return g.score - s; };
+
+test('the shape the crowd wants pays double, any other pays plain', () => {
   const g = quietGame();
-  const line = Array.from({ length: 6 }, (_, i) => ({ x: i * 100, y: 0, id: i }));
-  const pay = () => { const s = g.score; g.chain = { count: 6, pot: 1000, best: 1, lanterns: 0, own: true, trail: line }; g.bank(); return g.score - s; };
-  assert.equal(pay(), 1000 * C.FRESH);
-  assert.equal(pay(), 1000 * C.REPEAT);
+  g.wish = 'ring';
+  assert.equal(ride(g, ring), 1000 * C.WISH);
+  assert.notEqual(g.wish, 'ring');
+  g.wish = 'wave';
+  assert.equal(ride(g, ring), 1000);
+  g.wish = 'ring';
+  assert.equal(ride(g, ring, { best: 1 }), 1000, 'a ring you did not ride grants no wish');
+});
+
+test('a ring with a crooked tail is still a ring', () => {
+  const tail = [[1100, 100], [1000, 180], [1080, 260], [960, 330]].map(([x, y], i) => ({ x, y, id: i - 9 }));
+  assert.ok(shows([...tail, ...ring], 'ring'));
+  assert.ok(!shows(Array.from({ length: 9 }, (_, i) => ({ x: i * 100, y: 0, id: i })), 'ring'));
+  for (const pool of WISHES) assert.ok(!pool.includes('line') && pool.length > 1);
+});
+
+test('three landed rides bring the next act and a life back', () => {
+  const g = quietGame();
+  g.lives = 1;
+  for (let i = 0; i < C.RIDES; i++) { assert.equal(g.act, 1); ride(g, ring); }
+  assert.equal(g.act, 2); assert.equal(g.rides, 0); assert.equal(g.lives, 2);
+  ride(g, ring, { best: 1 });
+  assert.equal(g.rides, 0, 'a single hop is no ride');
+});
+
+test('one tap at any moment of the opening gives a ride that lands, with every powder', () => {
+  for (const powder of Object.keys(POWDERS)) for (const wait of [0.05, 0.5, 1, 1.5, 2, 2.5]) for (const seed of [1, 2]) {
+    const g = new Game({ seed, powder, opening: true });
+    run(g, wait); g.step([{ light: true }]);
+    let bank = null;
+    for (let i = 0; i < 900 && !bank; i++) { g.step([{}]); bank = g.takeEvents().find((e) => e.type === 'bank'); }
+    assert.ok(bank && bank.flight >= C.RIDE && g.lives === C.LIVES, `${powder} ${wait}: ${bank?.flight}`);
+    assert.equal(g.stats.bestFlight, 0, 'the present reaches no goals');
+  }
+});
+
+test('a big shell waits for a chain and then throws far', () => {
+  const g = quietGame();
+  place(g, 600, 400);
+  g.shells.push({ id: 99, x: 480, y: 400, on: true, back: 0, fuse: -1 });
+  assert.equal(g.light(0), false, 'a tap alone does not light it');
+  bomb(g, 400, 400, { fuse: 0.01 });
+  run(g, C.FUSE + 0.05);
+  const p = g.players[0];
+  assert.ok(p.air && Math.hypot(p.vx, p.vy) > C.FLY_SPEED * 1.2);
+  assert.equal(g.stats.shells, 1);
+  assert.equal(g.chain.count, 1 + C.SHELL_LINKS);
+  run(g, C.SHELL_BACK + 0.1);
+  assert.ok(g.shells[0].on);
+});
+
+test('the dragon eats a gap into the trail and bursts in a blast', () => {
+  const g = quietGame();
+  g.act = C.ACT_DRAGON;
+  place(g, 1200, 100);
+  for (let i = 0; i < 5; i++) bomb(g, 300 + i * 100, 500);
+  g.dragon = { x: 500, y: 470, a: 1.5, eaten: 0, path: [] };
+  run(g, 0.2);
+  assert.equal(g.dragon.eaten, 1);
+  assert.equal(g.bombs.length, 4);
+  bomb(g, g.dragon.x + 60, g.dragon.y, { fuse: 0.01 });
+  run(g, 0.05);
+  assert.equal(g.dragon, null);
+  assert.equal(g.stats.dragons, 1);
+});
+
+test('the applause waits while you fly', () => {
+  const g = quietGame();
+  g.calm = false;
+  place(g, 600, 400); g.launch(g.players[0], 0, 1);
+  const a = g.applause;
+  run(g, 0.3);
+  assert.equal(g.applause, a);
+  run(g, 1);
+  assert.ok(g.applause < a);
 });
 
 test('trail shapes are told apart', () => {

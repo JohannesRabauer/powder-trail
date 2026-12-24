@@ -1,4 +1,5 @@
-import { Game, C } from './rules.js';
+import { Game, C, shows } from './rules.js';
+import { GOALS, OPENS, clean, open, reached, powders, nextPowder, nearMiss } from './goals.js';
 import { t, num, setLanguage, getLanguage, pickLanguage } from './i18n.js';
 import { View, drawPrint } from './draw.js';
 import { sfx, unlock, setMuted } from './sound.js';
@@ -12,7 +13,12 @@ const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const view = new View($('stage'), motion.matches);
 motion.addEventListener?.('change', (e) => { view.reduced = e.matches; });
 
-let best = Number(store.get('best')) || 0;
+let powder = 'black';
+const bestKey = () => (powder === 'black' ? 'best' : 'best:' + powder);
+let goals = [];                 // ids of the goals reached so far
+try { goals = clean(JSON.parse(store.get('goals'))); } catch { /* nothing stored yet */ }
+if (powders(goals).includes(store.get('powder'))) powder = store.get('powder');
+let best = Number(store.get(bestKey())) || 0;
 let muted = store.get('muted') === '1';
 let taught = store.get('taught') === '1';
 let screen = 'home';            // home | duelIntro | pauseScreen | result | null while playing
@@ -22,6 +28,8 @@ let result = null;              // what the result card shows, so a language swi
 let touch = matchMedia('(pointer: coarse)').matches;
 
 const seed = () => (Math.random() * 2 ** 32) >>> 0;
+const goalName = (id) => t('goal' + id[0].toUpperCase() + id.slice(1));
+const powderName = (p) => t('powder' + p[0].toUpperCase() + p.slice(1));
 const figureName = (f) => t('figure' + f[0].toUpperCase() + f.slice(1));
 const nameOf = (i) => t(i ? 'parasol' : 'hat');
 
@@ -147,18 +155,20 @@ let lesson = 0, lessonT = 0;
 function teach(dt) {
   if (taught || game.mode !== 'solo' || demo || game.over) return;
   if (capUntil > clock && !capKey) return; // something more urgent is on display
-  const g = game;
+  const g = game, p = g.players[0], how = touch ? 'Touch' : 'Keys';
   lessonT += dt;
   const steps = [
-    ['hintSteer' + (touch ? 'Touch' : 'Keys'), () => lessonT > 3],
-    ['hintLight' + (touch ? 'Touch' : 'Keys'), () => g.chain.count > 0 || g.stats.bestChain > 0],
-    ['hintRing', () => lessonT > 4.5],
-    ['hintLoop', () => g.stats.bestFlight >= 3 || lessonT > 14],
-    ['hintMore', () => lessonT > 6],
+    ['hintTap' + how, () => !g.opening],
+    ['hintSteer' + how, () => !p.air && lessonT > 4],
+    ['hintLoop' + how, () => lessonT > 3 && g.chain.count > 0],
+    ['hintCore', () => lessonT > 4],
+    ['hintWish', () => lessonT > 5],
   ];
   if (lesson < steps.length && steps[lesson][1]()) { lesson++; lessonT = 0; }
   if (lesson >= steps.length) { taught = true; store.set('taught', '1'); caption('', 0); return; }
-  if (capKey !== steps[lesson][0]) caption(t(steps[lesson][0]), 1e9, false, steps[lesson][0]);
+  const key = steps[lesson][0];
+  if (lesson === 1 && p.air) { if (capKey) caption('', 0); return; } // let the first ride speak for itself
+  if (capKey !== key) caption(t(key, { figure: figureName(g.wish) }), 1e9, false, key);
 }
 
 /* ---------- Game flow ---------- */
@@ -176,7 +186,9 @@ function show(id) {
 function begin(mode) {
   unlock();
   demo = false; dropInput(); mouse = null; lesson = 0; lessonT = 0; acc = 0;
-  game = new Game({ mode, seed: seed() });
+  game = new Game({ mode, seed: seed(), powder: mode === 'solo' ? powder : 'black', opening: mode === 'solo' });
+  freeze = 0; beatStep = -1; ready = false; nextLook = 0; wishPop = 0;
+  wonNow = []; toastUntil = 0;
   view.reset(); caption('', 0);
   $('soloHud').hidden = mode !== 'solo'; $('duelHud').hidden = mode !== 'duel';
   show(null); layout(); hud(true);
@@ -196,6 +208,37 @@ function demoInput() {
   return [{ a: Math.atan2(dy * 250, dx * 390) + Math.PI / 2 + Math.max(-1.2, Math.min(1.2, (r - 1) * 2.2)) }];
 }
 
+// The big moments stand still for a blink.
+let freeze = 0, beatStep = -1;
+const hold = (secs) => { freeze = Math.max(freeze, secs); };
+
+// Does the trail behind you already have the shape the crowd wants?
+let ready = false, nextLook = 0, wishPop = 0;
+function look() {
+  if (game.mode !== 'solo' || demo || game.t < nextLook) return;
+  nextLook = game.t + 0.12;
+  const trail = game.over || !game.players[0].alive ? [] : game.trail(0);
+  const now = !game.opening && !game.burning() && shows(trail, game.wish);
+  if (now && !ready) sfx.ready();
+  ready = now;
+  view.trail = trail; view.ready = now ? t('wishReady', { figure: figureName(game.wish) }) : '';
+}
+
+// Goals count the moment you reach them.
+function checkGoals() {
+  const won = reached(goals, { ...game.stats, score: game.score });
+  if (!won.length) return;
+  const had = powders(goals).length;
+  goals = clean([...goals, ...won]);
+  store.set('goals', JSON.stringify(goals));
+  wonNow.push(...won);
+  sfx.goal();
+  const now = powders(goals);
+  $('toast').textContent = now.length > had ? t('powderNew', { powder: powderName(now.at(-1)) }) : t('goalDone', { goal: goalName(won.at(-1)) });
+  $('toast').classList.add('on'); toastUntil = clock + 2.6;
+}
+let wonNow = [], toastUntil = 0;
+
 function onEvent(e) {
   view.onEvent(e);
   if (e.type === 'over' && demo) return;
@@ -203,14 +246,24 @@ function onEvent(e) {
   switch (e.type) {
     case 'drop': sfx.drop(e.i); break;
     case 'light': case 'selflight': sfx.light(); break;
-    case 'blast': sfx.blast(e.n); break;
-    case 'launch': sfx.launch(); break;
+    case 'blast': if (e.big) { sfx.boom(); hold(0.09); } sfx.blast(e.n); break;
+    case 'launch': sfx.launch(e.flight, e.big); hold(e.big ? 0.12 : e.flight > 1 ? 0.035 : 0.06); break;
+    case 'eat': sfx.eat(); break;
+    case 'dragon': sfx.dragon(); break;
+    case 'burst': sfx.burst(); hold(0.12); caption(t('burst', { n: e.pay }), 1.6); break;
+    case 'act': {
+      sfx.act();
+      const text = e.act <= 5 ? t('act' + e.act) : t('actMore');
+      caption(`${t('act', { n: e.act })}: ${text}${e.life ? ' ' + t('actLife') : ''}`, 4.5);
+      break;
+    }
+    case 'wish': wishPop = clock + 0.5; break;
     case 'land': sfx.land(); break;
     case 'bounce': sfx.bounce(); break;
     case 'lantern': sfx.lantern(); break;
     case 'go': caption(t('duelGo'), 0.8); break;
     case 'die': {
-      sfx.die();
+      sfx.die(); hold(0.16);
       const why = { core: 'Core', walk: 'Walk', land: 'Land' }[e.cause];
       if (game.mode === 'duel') caption(t('whyDuel' + why, { name: nameOf(e.i) }), 2.5, true);
       else caption(t('why' + why) + (e.lost ? ' ' + t('lost', { n: e.lost }) + '.' : ''), 2.6, true);
@@ -221,9 +274,9 @@ function onEvent(e) {
       sfx.bank(e.count);
       if (e.count < 2) break;
       let text = `${figureName(e.figure)}: +${num(e.pay)}`;
-      if (!e.own) text += ', ' + t('selfLit', { n: C.SELF_LIT });
-      else if (e.figure !== 'spark' && e.factor > 1) text += ', ' + t('fresh', { n: C.FRESH });
-      else if (e.factor < 1) text += ', ' + t('repeat', { n: C.REPEAT });
+      if (!e.own) text += ', ' + t('selfLit');
+      else if (e.granted) text += ', ' + t('wishDone', { n: C.WISH });
+      else if (e.flight < C.RIDE) text += ', ' + t('noRide');
       caption(text, 2.2);
       break;
     }
@@ -235,9 +288,12 @@ function finish(e) {
   if (game.mode === 'solo') {
     sfx.over();
     const isBest = game.score > best;
-    if (isBest) { best = game.score; store.set('best', String(best)); }
-    result = { mode: 'solo', reason: e.reason, score: game.score, isBest, stats: game.stats };
-    after(e.reason === 'bored' ? 0.7 : 1.3, () => { fillResult(); show('result'); fillResult(); });
+    const run = { ...game.stats, score: game.score };
+    checkGoals();
+    const near = nearMiss({ run, best, rides: game.rides, ridesNeeded: C.RIDES, goals });
+    if (isBest) { best = game.score; store.set(bestKey(), String(best)); }
+    result = { mode: 'solo', reason: e.reason, score: game.score, isBest, stats: run, near, won: wonNow };
+    after(e.reason === 'bored' ? 0.5 : 0.9, () => { fillResult(); show('result'); fillResult(); });
     return;
   }
   if (e.winner < 0) after(1.2, () => { caption(t('duelDraw'), 1.6); after(1.7, () => begin('duel')); });
@@ -270,7 +326,18 @@ function hud(force) {
     return;
   }
   set('score', game.score, (v) => { $('score').textContent = num(v); });
-  set('pot', game.chain.pot, (v) => { $('pot').textContent = v ? '+' + num(v) : ''; $('pot').title = t('pot', { n: v }); });
+  set('wish', [game.wish, ready, wishPop > clock].join(), () => {
+    const w = $('wish'), name = t('wish', { figure: figureName(game.wish) });
+    w.querySelector('path').setAttribute('d', GLYPH[game.wish]);
+    w.lastElementChild.textContent = name; w.setAttribute('aria-label', name);
+    w.classList.toggle('ready', ready); w.classList.toggle('pop', wishPop > clock);
+  });
+  set('acts', game.act + ',' + game.rides, () => {
+    const a = $('acts');
+    a.firstElementChild.textContent = t('act', { n: game.act });
+    a.lastElementChild.innerHTML = [0, 1, 2].map((k) => `<i${k < game.rides ? ' class="on"' : ''}></i>`).join('');
+    a.setAttribute('aria-label', `${t('act', { n: game.act })}. ${t('rides', { n: C.RIDES - game.rides })}`);
+  });
   set('app', Math.ceil(game.applause), (v) => {
     const m = $('meter');
     m.firstElementChild.style.transform = `scaleX(${v / 100})`;
@@ -280,10 +347,39 @@ function hud(force) {
   set('lives', game.lives, (v) => { $('lives').innerHTML = [2, 1, 0].map((k) => `<i${k < v ? '' : ' class="gone"'}></i>`).join(''); $('lives').setAttribute('aria-label', t('lives', { n: v })); });
 }
 
+// Little pictures of the shapes, drawn as dotted trails.
+const GLYPH = {
+  arc: 'M5 32Q9 8 34 9', ring: 'M20 6A14 14 0 1 1 19.9 6', wave: 'M4 24Q10 4 16 20T28 20T37 12',
+  spiral: 'M20 21Q24 17 25 22T17 28T10 19T22 8T35 22T24 36', eight: 'M20 20Q6 4 6 20T20 20Q34 4 34 20T20 20',
+};
+const POWDER_ART = {
+  black: '<circle cx="24" cy="18" r="10"/>',
+  quick: '<circle cx="10" cy="18" r="5"/><circle cx="24" cy="18" r="5"/><circle cx="38" cy="18" r="5"/>',
+  feather: '<path d="M8 30Q14 6 42 6Q38 28 14 26" />',
+  heavy: '<circle cx="24" cy="18" r="16"/>',
+};
+
+function powderMenu() {
+  const have = powders(goals), row = $('powderRow');
+  $('powders').hidden = !goals.length;
+  row.innerHTML = Object.keys(OPENS).map((p) => {
+    const on = have.includes(p), name = on ? powderName(p) : t('powderLocked', { powder: powderName(p), n: OPENS[p] });
+    return `<button type="button" role="radio" data-p="${p}" aria-checked="${p === powder}" aria-disabled="${!on}" aria-label="${name}"><svg viewBox="0 0 48 36" aria-hidden="true" fill="${on ? '#101829' : 'none'}" stroke="#f4e8cc" stroke-width="2.5">${POWDER_ART[p]}</svg></button>`;
+  }).join('');
+  $('powderText').textContent = `${powderName(powder)}. ${t('about' + powder[0].toUpperCase() + powder.slice(1))}`;
+  for (const b of row.children) b.addEventListener('click', () => {
+    const p = b.dataset.p;
+    if (!powders(goals).includes(p)) { $('powderText').textContent = b.getAttribute('aria-label'); return; }
+    powder = p; store.set('powder', p); best = Number(store.get(bestKey())) || 0;
+    texts();
+    row.querySelector(`[data-p=${p}]`).focus();
+  });
+}
+
 function fillResult() {
   const r = result, isSolo = r.mode === 'solo';
   $('result').classList.toggle('nofig', !isSolo);
-  for (const id of ['printBox', 'stats', 'copyBtn', 'finalBest', 'overWhy']) $(id).hidden = !isSolo;
+  for (const id of ['printBox', 'goals', 'near', 'copyBtn', 'finalBest', 'overWhy']) $(id).hidden = !isSolo;
   $('againBtn').textContent = t(isSolo ? 'again' : 'duelAgain');
   if (!isSolo) {
     $('overTitle').textContent = t('duelWin', { name: nameOf(r.winner), a: r.wins[r.winner], b: r.wins[1 - r.winner] });
@@ -294,11 +390,18 @@ function fillResult() {
   $('overTitle').textContent = t(r.reason === 'bored' ? 'overBored' : 'overLives');
   $('overWhy').textContent = t({ bored: 'overBoredWhy', core: 'whyCore', walk: 'whyWalk', land: 'whyLand' }[r.reason]);
   $('final').textContent = num(r.score);
-  $('finalBest').textContent = r.isBest ? t('newBest') : t('best', { n: best });
+  $('finalBest').textContent = `${r.isBest ? t('newBest') : t('best', { n: best })} ${t('reachedAct', { act: s.act, flight: s.bestFlight })}`;
   const text = s.bestFigure ? t('bestFirework', { figure: figureName(s.bestFigure), n: s.bestPot }) : t('noFirework');
   $('printText').textContent = text; $('print').setAttribute('aria-label', text);
-  $('stats').innerHTML = [['statChain', num(s.bestChain)], ['statFlight', num(s.bestFlight)], ['statLanterns', num(s.lanterns)], ['statFigures', `${s.figures.length}/6`]]
-    .map(([k, v]) => `<div><dt>${t(k)}</dt><dd>${v}</dd></div>`).join('');
+  const near = r.near;
+  $('near').textContent = !near || r.isBest && near.kind === 'best' ? '' : near.kind === 'best' ? t('nearBest', { n: near.n })
+    : near.kind === 'act' ? t(near.n === 1 ? 'nearActOne' : 'nearAct', near) : t('nearGoal', { goal: goalName(near.id), have: near.have, need: near.need });
+  const won = r.won.slice(-2), next = open(goals).slice(0, 3 - won.length);
+  $('goalList').innerHTML = won.map((id) => `<li class="done"><b>${goalName(id)}</b><span>✓</span></li>`).join('')
+    + next.map((g) => `<li>${goalName(g.id)}<span>${g.need > 1 ? `${num(Math.min(g.value(s), g.need))}/${num(g.need)}` : ''}</span></li>`).join('')
+    + (won.length || next.length ? '' : `<li class="done">${t('goalsAll')}</li>`);
+  const np = nextPowder(goals), fresh = powders(goals).slice(1).find((p) => goals.length - r.won.length < OPENS[p] && goals.length >= OPENS[p]);
+  $('powderNext').textContent = fresh ? t('powderNew', { powder: powderName(fresh) }) : np ? t(OPENS[np] - goals.length === 1 ? 'powderNextOne' : 'powderNext', { n: OPENS[np] - goals.length, powder: powderName(np) }) : '';
   $('copyBtn').textContent = t('copy');
   drawPrint($('print'), s.bestTrail, s.bestFigure || 'spark');
 }
@@ -319,7 +422,7 @@ function texts() {
     $(id).innerHTML = SPEAKER + (muted ? '<path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>' : '<path d="M15.5 9a4.5 4.5 0 010 6M18.5 6.5a8 8 0 010 11"/></svg>');
     $(id).setAttribute('aria-label', t(muted ? 'soundOn' : 'soundOff'));
   }
-  duelHelp();
+  powderMenu(); duelHelp(); hud(true);
   if (screen === 'result') fillResult();
 }
 function duelHelp() {
@@ -367,24 +470,32 @@ function layout() {
 /* ---------- Loop ---------- */
 function frame(now) {
   requestAnimationFrame(frame);
+  // also catches a window moved to a sharper screen, which sends no resize event
+  if (view.w !== innerWidth || view.h !== innerHeight || view.dpr !== Math.min(2, devicePixelRatio || 1)) layout();
   const dt = Math.min(0.1, (now - last) / 1000 || 0);
   last = now;
   if (screen !== 'pauseScreen') {
     clock += dt;
-    acc += dt;
-    while (acc >= C.DT) {
+    freeze -= dt;
+    if (freeze <= 0) acc += dt;
+    while (acc >= C.DT && freeze <= 0) {
       acc -= C.DT;
       if (game.over && demo) startDemo();
       game.step(demo ? demoInput() : window.powderTrail.autopilot?.(game) ?? readInputs());
       for (const e of game.takeEvents()) onEvent(e);
+      const step = Math.floor(game.t / (game.k.BEAT / 2));
+      if (!demo && step !== beatStep) { beatStep = step; if (!game.over && game.ready <= 0) sfx.drum(step, game.players[0].flight, game.mode === 'duel' ? 2 : game.act); }
     }
+    look();
+    if (!demo && !game.over && game.mode === 'solo') checkGoals();
+    if (toastUntil <= clock) $('toast').classList.remove('on');
     const due = timers.filter((x) => x.at <= clock);
     timers = timers.filter((x) => x.at > clock);
     for (const x of due) if (x.game === game) x.fn();
     if (capUntil <= clock && $('caption').classList.contains('on')) caption('', 0);
     teach(dt); hud();
   }
-  view.render(game, acc / C.DT, screen === 'pauseScreen' ? 0 : dt);
+  view.render(game, Math.min(1, acc / C.DT), screen === 'pauseScreen' ? 0 : freeze > 0 ? dt * 0.25 : dt);
 }
 
 for (const b of document.querySelectorAll('[data-lang]')) b.addEventListener('click', () => { setLanguage(b.dataset.lang); store.set('lang', b.dataset.lang); texts(); });
@@ -395,12 +506,12 @@ $('duelStart').addEventListener('click', newDuel);
 $('pauseBtn').addEventListener('click', () => { if (playing()) pause(); });
 $('resumeBtn').addEventListener('click', resume);
 $('restartBtn').addEventListener('click', restart);
-$('againBtn').addEventListener('click', () => { if (clock - shownAt > 0.5) restart(); }); // no restart by a last frantic tap
-$('hudSound').addEventListener('click', () => { toggleSound(); $('hudSound').blur(); });
+$('againBtn').addEventListener('click', () => { if (clock - shownAt > 0.35) restart(); }); // no restart by a last frantic tap
+$('hudSound').addEventListener('click', toggleSound);
 $('homeSound').addEventListener('click', toggleSound);
 $('copyBtn').addEventListener('click', async () => {
   const s = result.stats;
-  const text = (s.bestFigure ? t('shareText', { score: result.score, figure: figureName(s.bestFigure), chain: s.bestChain, flight: s.bestFlight }) : t('shareTextPlain', { score: result.score })) + ' ' + location.origin + location.pathname;
+  const text = (s.bestFigure ? t('shareText', { score: result.score, figure: figureName(s.bestFigure), act: s.act, flight: s.bestFlight }) : t('shareTextPlain', { score: result.score })) + ' ' + location.origin + location.pathname;
   try { await navigator.clipboard.writeText(text); $('copyBtn').textContent = t('copied'); } catch { $('copyBtn').textContent = t('copyFailed'); }
 });
 addEventListener('resize', layout);

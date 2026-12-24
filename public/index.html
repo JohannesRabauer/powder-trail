@@ -15,21 +15,23 @@
 
   <div id="hud" hidden>
     <div id="soloHud" class="cluster">
-      <div class="scorebox"><span class="cap" data-t="score"></span><strong id="score">0</strong><em id="pot"></em></div>
+      <div class="scorebox"><span class="cap" data-t="score"></span><strong id="score">0</strong></div>
       <div class="applause"><span class="cap" data-t="applause"></span><div id="meter" role="meter" aria-valuemin="0" aria-valuemax="100"><i></i></div></div>
-      <div id="lives" role="img"></div>
+      <div id="wish" role="img"><svg viewBox="0 0 40 40" aria-hidden="true"><path/></svg><span></span></div>
+      <div class="state"><div id="lives" role="img"></div><div id="acts" role="img"><span></span><b></b></div></div>
     </div>
     <div id="duelHud" class="cluster" role="img">
       <span class="side hat"><b class="mark"></b><span id="pips0" class="pips"></span></span>
       <span class="side parasol"><span id="pips1" class="pips"></span><b class="mark"></b></span>
     </div>
     <div class="tools">
-      <button id="hudSound" class="icon" type="button"></button>
       <button id="pauseBtn" class="icon" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg></button>
     </div>
   </div>
   <p id="caption" class="caption" role="status"></p>
   <p id="captionFar" class="caption far" aria-hidden="true"></p>
+
+  <p id="toast" role="status"></p>
 
   <main id="screens">
     <section id="home" class="screen">
@@ -39,6 +41,7 @@
         <button id="soloBtn" class="main" type="button" data-t="solo"></button>
         <button id="duelBtn" type="button" data-t="duel"></button>
       </div>
+      <div id="powders" hidden><div id="powderRow" role="radiogroup" data-aria="powder"></div><p id="powderText"></p></div>
       <p id="best"></p>
       <div class="settings">
         <div class="lang" role="group" data-aria="language">
@@ -62,6 +65,7 @@
 
     <section id="pauseScreen" class="screen card" hidden>
       <h2 data-t="paused"></h2>
+      <button id="hudSound" class="icon" type="button"></button>
       <div class="actions"><button id="resumeBtn" class="main" type="button" data-t="resume"></button><button id="restartBtn" type="button" data-t="restart"></button><button class="toMenu" type="button" data-t="menu"></button></div>
     </section>
 
@@ -71,9 +75,10 @@
         <p id="overWhy"></p>
         <p id="final"></p>
         <p id="finalBest"></p>
+        <p id="near"></p>
       </div>
       <figure id="printBox"><canvas id="print" role="img"></canvas><figcaption id="printText"></figcaption></figure>
-      <dl id="stats"></dl>
+      <div id="goals"><h3 data-t="goals"></h3><ul id="goalList"></ul><p id="powderNext"></p></div>
       <div class="actions"><button id="againBtn" class="main" type="button"></button><button id="copyBtn" type="button" data-t="copy"></button><button class="toMenu" type="button" data-t="menu"></button></div>
     </section>
   </main>

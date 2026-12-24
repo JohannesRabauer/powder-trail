@@ -59,7 +59,26 @@ export const sfx = {
     hiss('lowpass', 1600, 180, 0.28, 0.32);
     tone('triangle', note(Math.min(n - 1, 17)), note(Math.min(n - 1, 17)), 0.4, 0.22);
   },
-  launch: () => hiss('bandpass', 500, 1700, 0.25, 0.14, 0, 2),
+  launch(flight, big) { // the longer you ride, the higher it whistles
+    const f = 420 * 2 ** (Math.min(flight, 14) / 9);
+    hiss('bandpass', f, f * 3.4, big ? 0.6 : 0.3, big ? 0.28 : 0.18, 0, 2);
+    if (flight > 1) tone('triangle', f, f * 1.5, 0.18, 0.07);
+  },
+  boom() { tone('sine', 88, 26, 0.75, 0.75); hiss('lowpass', 2200, 90, 0.7, 0.45); },
+  // A festival drum keeps the beat of the bombs and gets busier while you fly.
+  drum(step, flight, act) {
+    const beat = step % 8, fly = flight > 1;
+    if (beat === 0 || beat === 4) tone('sine', 105, 52, 0.2, 0.26);
+    else if (beat === 3 && act > 1 || beat === 6) tone('sine', 150, 90, 0.1, 0.14);
+    if (fly || (act > 2 && beat % 2)) hiss('highpass', 5200, 4200, 0.035, fly ? 0.08 : 0.045);
+    if (fly && beat % 2 === 0) tone('triangle', note(3 + ((step / 2) * 2) % 7 + Math.min(5, flight >> 1)), note(3 + ((step / 2) * 2) % 7 + Math.min(5, flight >> 1)), 0.16, 0.08);
+  },
+  eat: () => tone('square', 190, 70, 0.09, 0.07),
+  dragon() { tone('sawtooth', 90, 190, 0.5, 0.09); tone('sawtooth', 134, 280, 0.5, 0.07, 0.08); },
+  burst() { hiss('bandpass', 900, 5200, 0.5, 0.3, 0, 1.2); [7, 9, 10, 12, 14].forEach((k, i) => tone('triangle', note(k), note(k), 0.3, 0.12, i * 0.05)); },
+  ready: () => { tone('triangle', note(8), note(8), 0.12, 0.13); tone('triangle', note(10), note(10), 0.2, 0.13, 0.08); },
+  act() { [0, 0, 0, 0].forEach((_, i) => tone('sine', 120 + i * 14, 55, 0.22, 0.32, i * 0.1)); [2, 4, 5, 7, 9].forEach((k, i) => tone('triangle', note(k + 3), note(k + 3), 0.45, 0.14, 0.4 + i * 0.09)); },
+  goal() { [7, 9, 12].forEach((k, i) => tone('triangle', note(k), note(k), 0.4, 0.14, 0.15 + i * 0.1)); },
   land: () => tone('sine', 170, 80, 0.08, 0.25),
   bounce: () => tone('triangle', 300, 460, 0.12, 0.14),
   lantern() { tone('sine', 1175, 1175, 0.7, 0.2); tone('sine', 1760, 1760, 0.5, 0.12, 0.07); },

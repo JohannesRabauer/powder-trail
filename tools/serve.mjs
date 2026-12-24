@@ -10,9 +10,10 @@ const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 
 createServer(async (req, res) => {
   const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-  if (path === '/bots.mjs') { // lets a bot play the real page, see README
-    const code = await readFile(new URL('../tests/bots.mjs', import.meta.url), 'utf8');
-    res.writeHead(200, { 'Content-Type': types['.js'] }).end(code.replace('../public/', '/powder-trail/'));
+  const helper = { '/bots.mjs': '../tests/bots.mjs', '/freeze.js': './freeze.js' }[path];
+  if (helper) { // lets a bot or a frozen clock play the real page, see README
+    const code = await readFile(new URL(helper, import.meta.url), 'utf8');
+    res.writeHead(200, { 'Content-Type': types['.js'], 'Cache-Control': 'no-store' }).end(code.replace('../public/', '/powder-trail/'));
     return;
   }
   if (!path.startsWith('/powder-trail/')) {
