@@ -70,7 +70,7 @@ p, dl, dd, ol, figure { margin: 0; }
   .applause { flex: none; width: 100px; flex-direction: column; align-items: stretch; gap: 2px; }
   #meter { flex: none; }
   #wish { flex-wrap: wrap; white-space: normal; width: 104px; gap: 2px; }
-  .tools { flex-direction: column-reverse; }
+  .tools { flex-direction: column; }
   #duelHud { grid-column: 1; flex-direction: column; align-items: flex-start; gap: 14px; }
   #duelHud .side:last-child { flex-direction: row-reverse; }
   #duelHud .pips { gap: 3px; }
