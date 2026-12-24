@@ -98,7 +98,7 @@ export class View {
     this.s = b.s * k; this.ox = ax - (ax - b.ox) * k; this.oy = ay - (ay - b.oy) * k;
     if (k === 1) return;
     // never lose the runner over the edge of the picture
-    const [x, y] = this.toScreen(p.x, p.y), high = y - p.z * this.lift(p) * this.s, m = 34 * this.s;
+    const [x, y] = this.toScreen(p.x, p.y), high = y - this.rise(p) * this.s, m = 34 * this.s;
     this.oy += Math.max(0, b.oy + m - high) - Math.max(0, y - (b.oy + b.rh - m));
     this.ox += Math.max(0, b.ox + m - x) - Math.max(0, x - (b.ox + b.rw - m));
   }
@@ -221,7 +221,7 @@ export class View {
     if (g.dragon?.eaten) { const [x, y] = this.toScreen(g.dragon.x, g.dragon.y); this.text(String(g.dragon.eaten), x, y - 40 * this.s, 16, INK.paper, 1); } // bombs in its belly
     for (const p of g.players) if (p.alive && p.air && p.flight > 1) {
       const [sx, sy] = this.toScreen(p.x, p.y), big = 22 + Math.min(16, p.flight * 1.6);
-      const x = Math.max(46, Math.min(this.w - 46, sx)), y = Math.max(b.oy + 26, sy - 18 - 34 * this.s - p.z * this.lift(p) * this.s);
+      const x = Math.max(46, Math.min(this.w - 46, sx)), y = Math.max(b.oy + 26, sy - 18 - 34 * this.s - this.rise(p) * this.s);
       if (g.mode === 'solo') this.text(`+${g.chain.pot}`, x, y + big * 0.8, 15, INK.paper, 1);
       this.text(`×${p.flight}`, x, y, big, INK.ochre, 1);
     } else if (p.i === 0 && p.alive && this.ready) {
@@ -244,6 +244,9 @@ export class View {
   // How far the runner is drawn above the roof. Long rides go higher.
   lift(p) { return 48 + Math.min(p.flight, 10) * 7; }
 
+  // The height in roof units, but never out of the top of the window.
+  rise(p) { return Math.max(0, Math.min(p.z * this.lift(p), this.toScreen(p.x, p.y)[1] / this.s - 34)); }
+
   // The powder line: this is what one tap sets off.
   fuseLine(ctx, g, now) {
     const t = this.trail;
@@ -259,7 +262,7 @@ export class View {
   // Sparks that hang in the air behind a flying runner.
   streak(ctx, g, dt) {
     const [ux, uy] = this.up;
-    for (const p of g.players) if (p.alive && p.air && dt > 0) { const h = p.z * this.lift(p); this.tail.push({ x: p.x + ux * h, y: p.y + uy * h, i: p.i, f: p.flight, life: 1 }); }
+    for (const p of g.players) if (p.alive && p.air && dt > 0) { const h = this.rise(p); this.tail.push({ x: p.x + ux * h, y: p.y + uy * h, i: p.i, f: p.flight, life: 1 }); }
     for (const q of this.tail) q.life -= dt * (q.f > 4 ? 1.5 : 2.4);
     this.tail = this.tail.filter((q) => q.life > 0);
     ctx.lineCap = 'round';
@@ -391,7 +394,14 @@ export class View {
       if (!b || g.opening) return;
       x += Math.cos(p.a) * k.SPEED * k.FUSE; y += Math.sin(p.a) * k.SPEED * k.FUSE;
       const d = Math.hypot(x - b.x, y - b.y);
-      if (d > k.RING || (d < k.CORE && p.shield <= 0)) return;
+      if (d > k.RING) return;
+      if (d < k.CORE && p.shield <= 0) { // a tap now would kill you: say so before it happens
+        for (const [w, ink] of [[17, INK.key], [9, INK.paper]]) {
+          ctx.strokeStyle = ink; ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.beginPath();
+          ctx.moveTo(x - 17, y - 17); ctx.lineTo(x + 17, y + 17); ctx.moveTo(x + 17, y - 17); ctx.lineTo(x - 17, y + 17); ctx.stroke();
+        }
+        return;
+      }
       a = p.shield > 0 ? p.a : Math.atan2(y - b.y, x - b.x); far = k.FLY_SPEED * k.FLY_TIME;
     }
     const fold = (v, m) => (v < C.EDGE ? 2 * C.EDGE - v : v > m - C.EDGE ? 2 * (m - C.EDGE) - v : v);
@@ -419,7 +429,9 @@ export class View {
   player(ctx, p, alpha, now, g) {
     const x = p.px + (p.x - p.px) * alpha, y = p.py + (p.y - p.py) * alpha, z = p.z, [ux, uy] = this.up;
     ctx.globalAlpha = 0.4; ctx.fillStyle = INK.key; ctx.beginPath(); ctx.arc(x, y, Math.max(12, 24 - z * 5), 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
-    ctx.save(); ctx.translate(x + ux * z * this.lift(p), y + uy * z * this.lift(p)); ctx.rotate(p.air && p.flight > 3 && !this.reduced ? p.a + Math.sin(now * 14) * 0.35 : p.a);
+    const h = this.rise(p);
+    ctx.save();
+    ctx.translate(x + ux * h, y + uy * h); ctx.rotate(p.air && p.flight > 3 && !this.reduced ? p.a + Math.sin(now * 14) * 0.35 : p.a);
     const k = 1 + z * (0.4 + Math.min(p.flight, 10) * 0.035); ctx.scale(k, k);
     if (p.shield > 0) { ctx.strokeStyle = INK.paper; ctx.lineWidth = 3; ctx.setLineDash([8, 8]); ctx.beginPath(); ctx.arc(0, 0, 38, 0, TAU); ctx.stroke(); ctx.setLineDash([]); }
     // feet or flying arms

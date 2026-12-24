@@ -6,16 +6,17 @@ You drop a bomb with every beat, and you have no other weapon. One tap lights th
 
 ## How to play
 
-- You never stop running, you only steer. Each beat leaves a bomb behind you. After 12 seconds it goes off by itself, and then it pays little.
-- Before you tap, the game shows the bomb you would light: red hatched core (deadly), dashed ring (throws you) and the spot where you would land. A cross means you would land in a hole.
-- Each blast in a chain pays more than the last. Each blast that throws you on **without landing** raises the multiplier. Points are only safe once you stand on the roof again.
-- The trick: run a loop back to your own trail, light it there, and ride the chain.
-- You can also light bombs while flying.
-- Fly through lanterns for applause and a higher multiplier.
-- Every trail shape (line, arc, wave, ring, spiral, figure eight) makes its own firework. A new shape pays 1.5 times, the same one twice in a row only half.
-- The run ends when the applause runs out or after three falls.
+- Every run opens with a trail that is already laid. Tap, and the chain carries you across the roof.
+- After that you lay your own: you never stop running, you only steer, and each beat leaves a bomb behind you. After 12 seconds it goes off by itself, and then it pays little.
+- Before you tap, the game shows the bomb you would light: red hatched core (deadly), dashed ring (throws you) and the spot where you would land. A cross means the tap or the landing would kill you. The dotted line shows which bombs belong to the chain.
+- The trick: run a loop back to your own trail, light it there, and ride the chain. You can also light bombs while flying.
+- **Points:** only a ride pays well, which means at least two blasts without landing. Each blast is then worth its place in the chain times your flight multiplier. Points are safe once you stand on the roof again.
+- **Wishes:** the crowd asks for a shape (arc, ring, wave, spiral, figure eight). The picture at the top lights up when your trail has it. A wish you ride pays double.
+- **Acts:** three landed rides bring the next act and give a lost life back. Act 2 adds big shells that throw you far, act 3 a paper dragon that eats your trail, act 4 a second shell, act 5 holes that stay open longer.
+- The applause fades only while you are on the ground. The run ends when it runs out or when you have no lives left.
+- **Goals** teach the next trick and open new powders: quick, feather and heavy. They play differently, and each keeps its own best score.
 
-**Two players** share one roof and one device. All bombs join into one chain, no matter who lights it. First to three rounds wins. After 25 seconds the holes stay open.
+**Two players** share one roof and one device. All bombs join into one chain, no matter who lights it, and the big shell in the middle belongs to both. First to three rounds wins. After 25 seconds the holes stay open.
 
 ## Controls
 
@@ -42,6 +43,7 @@ npm run balance    # table of how the bots score
 - `public/` is everything that gets published. `js/rules.js` holds the rules without any DOM access, with a seeded random generator and a fixed time step.
 - `tests/bots.mjs` has the bots. To watch one play, start the local server, start a run and enter this in the browser console:
   `powderTrail.autopilot = (await import('/bots.mjs')).rider(1)`
+- `tools/freeze.js` stops the clock of the page and plays it in short stretches with real pointer and key events. `PLAYTEST.md` has the findings from doing that.
 - A push to `main` runs the tests and then publishes `public/` to GitHub Pages.
 
 ---
@@ -52,12 +54,15 @@ In jedem Takt fällt hinter dir eine Bombe, eine andere Waffe hast du nicht. Ein
 
 **So geht es**
 
-- Du rennst immer und lenkst nur. Nach 12 Sekunden geht eine Bombe von allein los und bringt dann wenig.
-- Vor dem Zünden siehst du den roten Kern, den gestrichelten Ring und die Stelle, an der du landen würdest. Ein Kreuz heißt: Dort ist ein Loch.
-- Jede weitere Explosion einer Kette zählt mehr, und jeder Wurf ohne Landung erhöht den Multiplikator. Sicher sind die Punkte erst, wenn du wieder auf dem Dach stehst.
+- Jeder Lauf beginnt mit einer fertigen Spur. Tipp, und die Kette trägt dich übers Dach.
+- Danach legst du deine eigene: Du rennst immer und lenkst nur, in jedem Takt fällt eine Bombe. Nach 12 Sekunden geht sie von allein los und bringt dann wenig.
+- Vor dem Zünden siehst du den roten Kern, den gestrichelten Ring und die Stelle, an der du landen würdest. Ein Kreuz heißt: Das wäre tödlich.
 - Der Kniff: Lauf eine Schleife zurück zu deiner Spur, zünde sie dort und reite die Kette. Auch im Flug kannst du zünden.
-- Laternen fängst du nur im Flug. Neue Figuren bringen das 1,5-Fache, dieselbe Figur zweimal hintereinander nur die Hälfte.
-- Schluss ist, wenn der Applaus verklingt oder du dreimal abgestürzt bist.
+- **Punkte:** Nur ein Ritt lohnt sich, also mindestens zwei Explosionen ohne Landung. Sicher sind die Punkte erst, wenn du wieder auf dem Dach stehst.
+- **Wünsche:** Das Publikum wünscht sich eine Figur. Das Bild oben leuchtet, sobald deine Spur passt. Ein gerittener Wunsch zählt doppelt.
+- **Akte:** Drei gelandete Ritte bringen den nächsten Akt und ein verlorenes Leben zurück. Es kommen große Böller, ein Papierdrache, der deine Spur frisst, und ein mürbes Dach.
+- Der Applaus schwindet nur, solange du am Boden bist. Schluss ist, wenn er verklingt oder du keine Leben mehr hast.
+- **Ziele** zeigen dir den nächsten Kniff und öffnen neue Pulver: Blitz-, Feder- und Donnerpulver, jedes mit eigenem Rekord.
 
 **Zu zweit** spielt ihr auf einem Dach und einem Gerät. Alle Bomben bilden eine gemeinsame Kette. Wer zuerst drei Runden holt, gewinnt.
 

@@ -18,7 +18,7 @@ export const GOALS = [
   { id: 'act5', need: 5, value: (r) => r.act },
   { id: 'ride15', need: 15, value: (r) => r.bestFlight },
   { id: 'pot20000', need: 20000, value: (r) => r.bestPot },
-  { id: 'score100000', need: 100000, value: (r) => r.score },
+  { id: 'score250000', need: 250000, value: (r) => r.score },
 ];
 
 // A powder opens after this many goals, whichever they are.

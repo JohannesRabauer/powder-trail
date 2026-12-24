@@ -548,7 +548,7 @@ export function classify(pts) {
   }
   const net = Math.abs(right - left), all = right + left, deg = Math.PI / 180;
   if (Math.min(left, right) > 190 * deg && crosses(pts)) return 'eight';
-  if (net > 500 * deg) return 'spiral';
+  if (net > 450 * deg) return 'spiral';
   if (net > 250 * deg) return 'ring';
   if (all > 170 * deg && net < all * 0.62) return 'wave';
   if (net > 70 * deg) return 'arc';
