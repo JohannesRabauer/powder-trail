@@ -48,7 +48,8 @@ function keyHeading(maps) {
 
 function headingTo(p, sx, sy) {
   const q = view.toRoof(sx, sy);
-  return Math.hypot(q.x - p.x, q.y - p.y) < 14 ? null : Math.atan2(q.y - p.y, q.x - p.x);
+  // Close to the pointer you run straight on, instead of spinning on your own bombs.
+  return Math.hypot(q.x - p.x, q.y - p.y) < 55 ? null : Math.atan2(q.y - p.y, q.x - p.x);
 }
 
 function readInputs() {
