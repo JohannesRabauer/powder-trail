@@ -4,6 +4,14 @@ You drop a bomb with every beat, and you have no other weapon. One tap lights th
 
 **Play:** https://johannesrabauer.github.io/powder-trail/ (German and English, phone and desktop, one or two players)
 
+![Powder Trail: a chain of paper-flower explosions runs along a ring of bombs](docs/screenshots/play.webp)
+
+<p align="center">
+  <img src="docs/screenshots/menu.webp" height="200" alt="Start screen">
+  <img src="docs/screenshots/two-players.webp" height="200" alt="Two players on one device">
+  <img src="docs/screenshots/phone.webp" height="200" alt="On a phone, in German">
+</p>
+
 ## How to play
 
 - Every run opens with a trail that is already laid. Tap, and the chain carries you across the roof.
