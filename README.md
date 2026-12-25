@@ -81,3 +81,7 @@ In jedem Takt fällt hinter dir eine Bombe, eine andere Waffe hast du nicht. Ein
 **Steuerung:** Finger ziehen und loslassen, Maus und Klick oder Pfeiltasten/WASD und Leertaste. Zu zweit: WASD und Leertaste gegen Pfeiltasten und Enter, auf dem Touchscreen hat jede Person eine Hälfte.
 
 **Starten und testen:** `npm start` öffnet den lokalen Server auf Port 4175, `npm test` prüft Regeln, Übersetzungen und Balance.
+
+## Licence / Lizenz
+
+[MIT](LICENSE) © 2026 Johannes Rabauer
